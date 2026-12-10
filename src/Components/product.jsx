@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 
-import { getProducts } from "../services/api";
+import { getProducts } from "../Services/api";
 
 const Home = () => {
 
@@ -22,7 +22,7 @@ const Home = () => {
   return (
     <div>
       {products.map((product) => (
-        <h1 key={product._id}>
+        <h1 key={product.id}>
           {product.name}
         </h1>
       ))}
