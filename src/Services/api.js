@@ -1,9 +1,3 @@
-const API_URL = "http://localhost:5000/api";
+import { getCatalog } from './backendApi';
 
-export const getProducts = async () => {
-  const response = await fetch(
-    `${API_URL}/products`
-  );
-
-  return response.json();
-};
+export const getProducts = async () => (await getCatalog()).products;

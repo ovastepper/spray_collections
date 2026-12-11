@@ -1,10 +1,10 @@
-﻿import React, { useMemo, useState, useEffect } from 'react';
+import React, { useMemo, useState } from 'react';
 import { FiGrid, FiSliders, FiPlusSquare, FiShoppingBag, FiSettings } from 'react-icons/fi';
 import { useCart } from '../context/CartContext';
 import { categoryFolders } from '../data/productData';
 
 const AdminDashboard = () => {
-  const [email, setEmail] = useState('antwid809@gmail.com');
+  const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [authError, setAuthError] = useState('');
   const [activeTab, setActiveTab] = useState('Dashboard');
@@ -39,12 +39,12 @@ const AdminDashboard = () => {
   const dailyOrders = useMemo(() => {
     const start = new Date();
     start.setHours(0, 0, 0, 0);
-    return orders.filter((order) => (order.createdAt?.toDate?.() || new Date(order.date)) >= start).length;
+    return orders.filter((order) => new Date(order.createdAt) >= start).length;
   }, [orders]);
   const weeklyOrders = useMemo(() => {
     const start = new Date();
     start.setDate(start.getDate() - 7);
-    return orders.filter((order) => (order.createdAt?.toDate?.() || new Date(order.date)) >= start).length;
+    return orders.filter((order) => new Date(order.createdAt) >= start).length;
   }, [orders]);
   const totalOrders = useMemo(() => orders.length, [orders]);
   const lowStockProducts = useMemo(
@@ -80,7 +80,7 @@ const AdminDashboard = () => {
   const handleOrderStatus = async (order, status) => {
     setActionMessage('');
     try {
-      await updateOrderStatus(order.firestoreId, status);
+      await updateOrderStatus(order.orderId, status);
       setActionMessage(`${order.id} moved to ${status}.`);
     } catch (error) {
       setActionMessage(error.message || 'Unable to update the order.');
@@ -131,71 +131,74 @@ const AdminDashboard = () => {
   };
 
   if (!authReady) {
-    return <div className="min-h-screen bg-slate-950 p-8 text-center text-white">Checking Firebase session…</div>;
+    return <main className="content-shell storefront-page"><p role="status" className="store-muted">Checking your session…</p></main>;
   }
 
   if (!isAdmin) {
     return (
-      <div className="min-h-screen bg-slate-950 px-4 py-16">
-        <div className="mx-auto w-full max-w-md rounded-[32px] bg-white p-8 shadow-2xl">
-          <h1 className="text-2xl font-serif font-semibold text-slate-950">Manager Access Required</h1>
+      <main className="page-shell">
+        <div className="content-shell storefront-page">
+          <div className="surface-panel mx-auto w-full max-w-md p-6 sm:p-8">
+          <h1 className="store-section-title">Store administration</h1>
           {currentUser ? (
             <>
-              <p className="my-6 text-sm text-red-600">The signed-in account {currentUser.email} is not authorized to manage this store.</p>
-              <button onClick={logout} className="w-full rounded-sm bg-black py-3 text-sm font-semibold uppercase tracking-[0.2em] text-white">Sign out</button>
+              <p className="store-muted my-6 break-all">{currentUser.email} needs an admin role to manage the store.</p>
+              <button type="button" onClick={logout} className="secondary-button w-full">Sign out</button>
             </>
           ) : (
-            <div className="mt-6 space-y-4">
-              <input type="email" value={email} onChange={(event) => setEmail(event.target.value)} className="w-full rounded-sm border border-slate-200 px-4 py-3 text-sm" placeholder="Admin email" />
-              <input type="password" value={password} onChange={(event) => setPassword(event.target.value)} onKeyDown={(event) => event.key === 'Enter' && handleLogin()} className="w-full rounded-sm border border-slate-200 px-4 py-3 text-sm" placeholder="Firebase password" />
-              {authError && <p className="text-sm text-red-600">{authError}</p>}
-              <button onClick={handleLogin} className="w-full rounded-sm bg-[#D4AF37] py-3 text-sm font-semibold uppercase tracking-[0.2em] text-black">Sign in securely</button>
-            </div>
+            <form className="order-delivery-form" onSubmit={(event) => { event.preventDefault(); handleLogin(); }}>
+              <label>Email address
+                <input type="email" value={email} onChange={(event) => setEmail(event.target.value)} autoComplete="email" required className="field-control" />
+              </label>
+              <label>Password
+                <input type="password" value={password} onChange={(event) => setPassword(event.target.value)} autoComplete="current-password" required className="field-control" />
+              </label>
+              {authError && <p role="alert" className="text-sm text-red-700">{authError}</p>}
+              <button type="submit" className="primary-button w-full">Sign in</button>
+            </form>
           )}
+          </div>
         </div>
-      </div>
+      </main>
     );
   }
 
   return (
-    <div className="min-h-screen bg-[#f3f4f6] relative">
-      <div>
-        <div className="flex flex-col md:flex-row">
-          <aside className="w-full md:w-56 lg:w-72 bg-[#1a1a1a] text-gray-400 p-4 sm:p-6 flex flex-col space-y-3 sm:space-y-4">
-            <div className="border-b border-neutral-800 pb-3 sm:pb-4">
-              <h2 className="text-white text-base sm:text-lg font-serif tracking-widest">CIANELLE ADMIN</h2>
-            </div>
+    <div className="page-shell">
+      <div className="content-shell admin-workspace">
+        <div className="admin-layout">
+          <nav className="admin-navigation surface-panel" aria-label="Store administration">
+            <h2>Store admin</h2>
             {[
               { name: 'Dashboard', icon: <FiGrid /> },
-              { name: 'Manage Spray', icon: <FiSliders /> },
+              { name: 'Manage Spray', label: 'Products', icon: <FiSliders /> },
               { name: 'Add New Item', icon: <FiPlusSquare /> },
-              { name: 'View Orders', icon: <FiShoppingBag /> },
-              { name: 'Analytics Dashboard', icon: <FiSettings /> }
+              { name: 'View Orders', label: 'Orders and settings', icon: <FiShoppingBag /> },
+              { name: 'Analytics Dashboard', label: 'Analytics', icon: <FiSettings /> }
             ].map((tab) => (
               <button
                 key={tab.name}
+                type="button"
+                aria-pressed={activeTab === tab.name}
                 onClick={() => setActiveTab(tab.name)}
-                className={`w-full flex items-center space-x-2 sm:space-x-3 px-3 sm:px-4 py-2 sm:py-3 text-xs sm:text-sm tracking-wide uppercase transition-colors rounded-sm min-h-[44px] ${activeTab === tab.name ? 'bg-[#D4AF37] text-black font-semibold' : 'hover:bg-neutral-800 hover:text-white'}`}
               >
                 {tab.icon}
-                <span className="text-xs font-semibold hidden sm:inline">{tab.name}</span>
-                <span className="text-xs font-semibold sm:hidden">{tab.name.split(' ')[0]}</span>
+                <span>{tab.label || tab.name}</span>
               </button>
             ))}
-          </aside>
+          </nav>
 
-          <main className="flex-1 p-4 sm:p-6 lg:p-10">
+          <main className="min-w-0">
               {(backendError || seedStatus === 'running') && (
                 <div className={`mb-4 rounded-2xl p-4 text-sm ${backendError ? 'bg-red-50 text-red-700' : 'bg-amber-50 text-amber-800'}`}>
-                  {backendError || 'Seeding the existing catalogue into Firestore…'}
+                  {backendError || 'Initializing the catalogue…'}
                 </div>
               )}
-              <div className="bg-white rounded-2xl sm:rounded-[32px] shadow-sm border border-gray-100 p-4 sm:p-6">
+              <div className="surface-panel admin-panel p-4 sm:p-6">
               {activeTab === 'Dashboard' && (
                 <div>
                   <div className="mb-8">
-                    <h1 className="text-2xl font-serif font-semibold text-slate-950 uppercase tracking-wide">Admin Overview</h1>
-                    <p className="text-sm text-slate-500 mt-2">Summary of product, order, and business performance.</p>
+                    <h1 className="store-section-title">Store overview</h1>
                   </div>
                   <div className="grid gap-3 sm:gap-6 grid-cols-2 md:grid-cols-2 lg:grid-cols-4">
                     <div className="rounded-2xl sm:rounded-3xl border border-slate-200 bg-slate-50 p-3 sm:p-6">
@@ -222,18 +225,19 @@ const AdminDashboard = () => {
                 <div>
                   <div className="mb-6 flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
                     <div>
-                      <h1 className="text-2xl font-serif font-semibold text-slate-950">Manage Spray</h1>
-                      <p className="text-sm text-slate-500 mt-2">Search, edit, mark unavailable, or delete items.</p>
+                      <h1 className="store-section-title">Products</h1>
+                      <p className="store-muted mt-2">Update inventory, pricing, and availability.</p>
                     </div>
                     <input
-                      type="text"
+                      type="search"
+                      aria-label="Search products"
                       value={searchText}
                       onChange={(e) => setSearchText(e.target.value)}
                       placeholder="Search products..."
-                      className="w-full md:w-64 border border-slate-200 rounded-sm px-4 py-3 text-sm focus:outline-none focus:border-[#D4AF37]"
+                      className="field-control md:w-64!"
                     />
                   </div>
-                  <div className="overflow-x-auto">
+                  <div className="overflow-x-auto" role="region" aria-label="Product inventory table" tabIndex={0}>
                     <table className="w-full min-w-[1100px] border-separate border-spacing-y-3">
                       <thead>
                         <tr className="text-left text-xs uppercase tracking-[0.3em] text-slate-500">
@@ -263,9 +267,10 @@ const AdminDashboard = () => {
                             </td>
                             <td className="px-4 py-4 align-top">
                               <select
+                                aria-label={'Category for ' + product.name}
                                 value={editBuffer[product.id]?.category ?? product.category}
                                 onChange={(e) => handleProductChange(product.id, 'category', e.target.value)}
-                                className="border border-slate-200 rounded-sm px-3 py-2 text-sm focus:outline-none focus:border-[#D4AF37]"
+                                className="field-control"
                               >
                                 {categoryFolders.map((cat) => (
                                   <option key={cat.slug} value={cat.name}>{cat.name}</option>
@@ -275,9 +280,12 @@ const AdminDashboard = () => {
                             <td className="px-4 py-4 align-top">
                               <input
                                 type="number"
+                                aria-label={'Price for ' + product.name}
+                                min="0"
+                                step="0.01"
                                 value={editBuffer[product.id]?.price ?? product.price}
                                 onChange={(e) => handleProductChange(product.id, 'price', e.target.value)}
-                                className="w-24 border border-slate-200 rounded-sm px-3 py-2 text-sm focus:outline-none focus:border-[#D4AF37]"
+                                className="field-control w-24!"
                               />
                             </td>
                             <td className="px-4 py-4 align-top">
@@ -286,6 +294,7 @@ const AdminDashboard = () => {
                                 min="0"
                                 step="1"
                                 value={editBuffer[product.id]?.stock ?? product.stock ?? 0}
+                                aria-label={'Stock for ' + product.name}
                                 onChange={(e) => handleProductChange(product.id, 'stock', e.target.value)}
                                 className={`w-24 rounded-sm border px-3 py-2 text-sm focus:outline-none focus:border-[#D4AF37] ${
                                   Number(product.stock) <= Number(product.lowStockThreshold ?? 3)
@@ -300,12 +309,15 @@ const AdminDashboard = () => {
                                 min="0"
                                 step="1"
                                 value={editBuffer[product.id]?.lowStockThreshold ?? product.lowStockThreshold ?? 3}
+                                aria-label={'Low-stock alert for ' + product.name}
                                 onChange={(e) => handleProductChange(product.id, 'lowStockThreshold', e.target.value)}
-                                className="w-24 rounded-sm border border-slate-200 px-3 py-2 text-sm focus:outline-none focus:border-[#D4AF37]"
+                                className="field-control w-24!"
                               />
                             </td>
                             <td className="px-4 py-4 align-top">
                               <button
+                                type="button"
+                                aria-label={'Availability for ' + product.name + ': ' + (product.available ? 'Available' : 'Unavailable')}
                                 onClick={() => toggleAvailability(product.id)}
                                 className={`rounded-full px-4 py-2 text-xs font-semibold ${product.available ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-700'}`}
                               >
@@ -313,10 +325,10 @@ const AdminDashboard = () => {
                               </button>
                             </td>
                             <td className="px-4 py-4 align-top space-y-2">
-                              <button onClick={() => saveProductChanges(product.id)} className="w-full rounded-full bg-[#D4AF37] px-4 py-2 text-xs font-semibold uppercase tracking-[0.2em] text-black hover:bg-amber-300 transition">
-                                Save Changes
+                              <button type="button" onClick={() => saveProductChanges(product.id)} className="primary-button w-full">
+                                Save changes
                               </button>
-                              <button onClick={() => deleteProduct(product.id)} className="w-full rounded-full bg-red-500 px-4 py-2 text-xs font-semibold uppercase tracking-[0.2em] text-white hover:bg-red-600 transition">
+                              <button type="button" onClick={() => deleteProduct(product.id)} className="secondary-button w-full">
                                 Archive
                               </button>
                             </td>
@@ -329,23 +341,23 @@ const AdminDashboard = () => {
               )}
 
               {activeTab === 'Add New Item' && (
-                <div className="rounded-[32px] border border-amber-200 bg-amber-50 p-8">
-                  <h1 className="text-2xl font-serif font-semibold text-slate-950">New product uploads are paused</h1>
-                  <p className="mt-3 max-w-2xl text-sm leading-7 text-amber-900">
-                    Existing product details, prices, categories and availability are stored in Firestore and can be edited under Manage Spray. Adding a product with a new image requires Firebase Storage, which is intentionally disabled until the owner enables Blaze billing.
+                <div className="py-4">
+                  <h1 className="store-section-title">New product uploads are paused</h1>
+                  <p className="store-lede">
+                    Open Products to edit prices, categories, and stock for existing fragrances.
                   </p>
+                  <button type="button" onClick={() => setActiveTab('Manage Spray')} className="secondary-button mt-5">Go to products</button>
                 </div>
               )}
 
               {activeTab === 'View Orders' && (
                 <div>
                   <div className="mb-6">
-                    <h1 className="text-2xl font-serif font-semibold text-slate-950">View Orders & Company Settings</h1>
-                    <p className="text-sm text-slate-500 mt-2">Review current orders and update business contact details.</p>
+                    <h1 className="store-section-title">Orders and settings</h1>
                   </div>
-                  <div className="grid gap-8 lg:grid-cols-[1.2fr_0.8fr]">
+                  <div className="grid gap-5 xl:grid-cols-[minmax(0,1.2fr)_minmax(0,0.8fr)]">
                     <div className="space-y-6">
-                      <div className="rounded-2xl sm:rounded-[32px] border border-slate-200 bg-slate-50 p-4 sm:p-6">
+                      <div className="admin-subpanel">
                         <h2 className="text-xl font-semibold text-slate-950 mb-4">Orders</h2>
                         {actionMessage && (
                           <p className="mb-4 rounded-xl bg-slate-100 p-3 text-sm text-slate-700">{actionMessage}</p>
@@ -355,8 +367,8 @@ const AdminDashboard = () => {
                         ) : (
                           <div className="space-y-4">
                             {orders.map((order) => (
-                              <div key={order.id} className="rounded-3xl border border-slate-200 bg-white p-4 shadow-sm">
-                                <div className="flex items-center justify-between gap-3 mb-3">
+                              <div key={order.id} className="border-b border-slate-200 pb-4">
+                                <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
                                   <div>
                                     <p className="text-xs text-slate-500 uppercase tracking-[0.2em]">Order ID</p>
                                     <p className="font-semibold text-slate-950">{order.id}</p>
@@ -369,6 +381,8 @@ const AdminDashboard = () => {
                                   <div><span className="text-slate-500">Customer: </span><span className="font-semibold text-slate-950">{order.customer}</span></div>
                                   <div><span className="text-slate-500">Total: </span><span className="font-semibold text-slate-950">₵{order.total.toFixed(2)}</span></div>
                                   <div><span className="text-slate-500">Date: </span><span className="font-semibold text-slate-950">{order.date}</span></div>
+                                  {order.deliveryAddress && <div><span className="text-slate-600">Delivery: </span><span className="whitespace-pre-line break-words font-medium">{order.deliveryAddress}</span></div>}
+                                  {order.customerPhone && <div><span className="text-slate-600">Phone: </span><span className="font-medium">{order.customerPhone}</span></div>}
                                 </div>
                                 {order.items && order.items.length > 0 && (
                                   <div className="mb-4 border-t border-slate-200 pt-3">
@@ -376,7 +390,7 @@ const AdminDashboard = () => {
                                     <div className="space-y-1 text-xs">
                                       {order.items.map((item, idx) => (
                                         <div key={idx} className="flex justify-between text-slate-600">
-                                          <span>{item.name} (ID: {item.id}) x{item.qty}</span>
+                                          <span>{item.name} × {item.qty}</span>
                                           <span>₵{(item.price * item.qty).toFixed(2)}</span>
                                         </div>
                                       ))}
@@ -384,12 +398,13 @@ const AdminDashboard = () => {
                                   </div>
                                 )}
                                 <select
+                                  aria-label={'Update status for ' + order.id}
                                   value=""
                                   onChange={(event) => {
                                     if (event.target.value) handleOrderStatus(order, event.target.value);
                                   }}
                                   disabled={order.status === 'Delivered' || order.status === 'Cancelled'}
-                                  className="w-full rounded-full border border-slate-200 bg-white px-4 py-2 text-xs font-semibold uppercase tracking-[0.15em] disabled:cursor-not-allowed disabled:bg-slate-100"
+                                  className="field-control disabled:cursor-not-allowed disabled:opacity-60"
                                 >
                                   <option value="">Update status…</option>
                                   {order.status === 'Pending' && <option value="Confirmed">Confirm order</option>}
@@ -404,7 +419,7 @@ const AdminDashboard = () => {
                         )}
                       </div>
                     </div>
-                    <div className="rounded-2xl sm:rounded-[32px] border border-slate-200 bg-slate-50 p-4 sm:p-6">
+                    <div className="admin-subpanel">
                       <h2 className="text-lg sm:text-xl font-semibold text-slate-950 mb-3 sm:mb-4">Company Info</h2>
                       {companySaveMessage && (
                         <div className="mb-4 rounded-lg bg-emerald-100 text-emerald-700 p-3 text-xs font-semibold uppercase tracking-[0.2em]">
@@ -413,18 +428,19 @@ const AdminDashboard = () => {
                       )}
                       {['name', 'phone', 'email', 'address', 'days', 'times'].map((field) => (
                         <div key={field} className="mb-3 sm:mb-4">
-                          <label className="block text-xs uppercase tracking-[0.35em] text-slate-500 font-semibold mb-2">{field === 'name' ? 'Company Name' : field === 'phone' ? 'Phone' : field === 'email' ? 'Email' : field === 'address' ? 'Address' : field === 'days' ? 'Opening Days' : 'Opening Times'}</label>
+                          <label htmlFor={'company-' + field} className="mb-2 block text-sm font-semibold text-slate-700">{field === 'name' ? 'Company name' : field === 'phone' ? 'Phone' : field === 'email' ? 'Email' : field === 'address' ? 'Address' : field === 'days' ? 'Opening days' : 'Opening times'}</label>
                           <input
+                            id={'company-' + field}
                             type="text"
                             value={companyInfo[field]}
                             onChange={(e) => handleCompanyChange(field, e.target.value)}
-                            className="w-full border border-slate-200 rounded-sm px-3 sm:px-4 py-2 sm:py-3 text-sm focus:outline-none focus:border-[#D4AF37] min-h-[44px]"
+                            className="field-control"
                           />
                         </div>
                       ))}
                       <button
                         onClick={saveCompanyInfo}
-                        className="w-full bg-[#D4AF37] text-black px-4 py-3 rounded-sm text-xs font-semibold uppercase tracking-[0.2em] hover:bg-black hover:text-white transition mt-6"
+                        className="primary-button mt-4 w-full"
                       >
                         Save Company Info
                       </button>
@@ -436,7 +452,7 @@ const AdminDashboard = () => {
               {activeTab === 'Analytics Dashboard' && (
                 <div>
                   <div className="mb-6">
-                    <h1 className="text-2xl font-serif font-semibold text-slate-950">Analytics Dashboard</h1>
+                    <h1 className="store-section-title">Analytics</h1>
                     <p className="text-sm text-slate-500 mt-2">Monitor order activity and fulfilment history.</p>
                   </div>
                   <div className="grid gap-6 md:grid-cols-3">

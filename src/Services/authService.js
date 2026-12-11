@@ -1,25 +1,6 @@
-const API_URL = "http://localhost:5000/api";
+import { request } from './client';
 
-export const loginUser = async (
-  email,
-  password
-) => {
-
-  const response = await fetch(
-    `${API_URL}/auth/login`,
-    {
-      method: "POST",
-
-      headers: {
-        "Content-Type": "application/json"
-      },
-
-      body: JSON.stringify({
-        email,
-        password
-      })
-    }
-  );
-
-  return response.json();
-};
+export const registerUser = (profile) => request('/auth/register', profile);
+export const loginUser = (email, password) => request('/auth/login', { email, password });
+export const getCurrentUser = (options) => request('/auth/me', undefined, options);
+export const logoutUser = () => request('/auth/logout', {});

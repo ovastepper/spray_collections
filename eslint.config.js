@@ -22,12 +22,6 @@ export default defineConfig([
     },
   },
   {
-    files: ['src/Pages/AdminDashboard.jsx'],
-    rules: {
-      'no-unused-vars': ['error', { varsIgnorePattern: '^(React|useEffect)$' }],
-    },
-  },
-  {
     files: ['api/**/*.js', 'server/**/*.js'],
     languageOptions: {
       globals: globals.node,

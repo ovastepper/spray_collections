@@ -1,164 +1,181 @@
-import { useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { FiX } from 'react-icons/fi';
 import { useCart } from '../context/CartContext';
 
-const AuthModal = ({ isOpen, onClose, initialMode = 'signin', onSuccess }) => {
+const AccountDialog = ({ onClose, initialMode }) => {
   const { currentUser, signup, login, logout } = useCart();
+  const dialogRef = useRef(null);
+  const firstFieldRef = useRef(null);
+  const titleId = useId();
+  const passwordHintId = useId();
   const [mode, setMode] = useState(initialMode);
+  const [email, setEmail] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
-  const [success, setSuccess] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const isSignup = mode === 'signup';
 
-  const [signupData, setSignupData] = useState({
-    firstName: '',
-    middleName: '',
-    lastName: '',
-    email: '',
-    password: '',
-    country: '',
-    address: '',
-    phone: ''
-  });
-  const [signinData, setSigninData] = useState({ email: '', password: '' });
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    const previousFocus = document.activeElement;
+    dialog.showModal();
+    return () => {
+      dialog.close();
+      if (previousFocus instanceof HTMLElement && previousFocus.isConnected) previousFocus.focus();
+    };
+  }, []);
 
-  const closeModal = () => {
-    setMode(initialMode);
+  useEffect(() => {
+    firstFieldRef.current?.focus();
+  }, [mode]);
+
+  const switchMode = () => {
     setError('');
-    setSuccess('');
-    onClose();
+    setShowPassword(false);
+    setMode(isSignup ? 'signin' : 'signup');
   };
 
-  if (!isOpen || typeof document === 'undefined') {
-    return null;
-  }
-
-  const handleSignupChange = (field, value) => {
-    setSignupData((prev) => ({ ...prev, [field]: value }));
-  };
-
-  const handleSigninChange = (field, value) => {
-    setSigninData((prev) => ({ ...prev, [field]: value }));
-  };
-
-  const handleSubmit = async () => {
+  const handleSubmit = async (event) => {
+    event.preventDefault();
+    if (isSubmitting) return;
+    const fields = new FormData(event.currentTarget);
+    const credentials = { email: fields.get('email'), password: fields.get('password') };
     setError('');
-    setSuccess('');
     setIsSubmitting(true);
-    if (mode === 'signup') {
-      const result = await signup(signupData);
-      setIsSubmitting(false);
-      if (!result.success) {
-        setError(result.message);
-        return;
-      }
-      setSuccess(result.message);
-      if (onSuccess) onSuccess();
-      setTimeout(closeModal, 500);
-      return;
-    }
 
-    const result = await login(signinData);
+    const result = await (isSignup
+      ? signup({ ...credentials, fullName: fields.get('fullName') })
+      : login(credentials));
+
+    if (!dialogRef.current?.open) return;
     setIsSubmitting(false);
-    if (!result.success) {
-      setError(result.message);
-      return;
+    if (result.success) onClose();
+    else setError(result.message);
+  };
+
+  const handleLogout = async () => {
+    setError('');
+    setIsSubmitting(true);
+    try {
+      await logout();
+      if (dialogRef.current?.open) onClose();
+    } catch (logoutError) {
+      setError(logoutError.message);
+      setIsSubmitting(false);
     }
-    setSuccess(result.message);
-    if (onSuccess) onSuccess();
-    setTimeout(closeModal, 500);
   };
 
   return createPortal(
-    <div onClick={closeModal} className="fixed inset-0 z-[99999] flex items-center justify-center overflow-auto bg-slate-950/90 p-3 sm:p-4 backdrop-blur-sm">
-      <div onClick={(e) => e.stopPropagation()} className="mx-auto max-h-[calc(100vh-1.5rem)] w-full max-w-[96vw] overflow-hidden rounded-3xl bg-white shadow-[0_32px_120px_rgba(15,23,42,0.28)] ring-1 ring-white/10 sm:max-w-2xl">
-        <div className="flex flex-col gap-2 sm:gap-3 border-b border-slate-200 px-4 sm:px-6 py-4 sm:py-5 sm:flex-row sm:items-center sm:justify-between">
+    <dialog
+      ref={dialogRef}
+      aria-labelledby={titleId}
+      className="account-dialog surface-panel fixed inset-0 m-auto w-[calc(100%-2rem)] max-w-md overflow-y-auto"
+      onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}
+      onCancel={(event) => { event.preventDefault(); onClose(); }}
+    >
+      <div className="p-6 sm:p-8">
+        <div className="mb-6 flex items-start justify-between gap-4">
           <div>
-            <h2 className="text-2xl font-serif font-semibold text-slate-950 text-[1.1rem] sm:text-2xl">{currentUser ? 'Manage Account' : mode === 'signup' ? 'Create Account' : 'Sign In'}</h2>
-            <p className="text-sm text-slate-500">{currentUser ? 'Your current session is active.' : mode === 'signup' ? 'Fill in your details to create a new account.' : 'Enter your email and password to sign in.'}</p>
+            <h2 id={titleId}>
+              {currentUser ? 'Your account' : isSignup ? 'Create an account' : 'Sign in'}
+            </h2>
+            {!currentUser && isSignup && <p className="mt-2 text-sm text-slate-600">Add delivery details when you place an order.</p>}
           </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <button onClick={() => setMode('signin')} className={`rounded-full px-4 py-2 text-sm ${mode === 'signin' ? 'bg-amber-400 text-slate-950' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}`}>Sign In</button>
-            <button onClick={() => setMode('signup')} className={`rounded-full px-4 py-2 text-sm ${mode === 'signup' ? 'bg-amber-400 text-slate-950' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}`}>Sign Up</button>
-            <button onClick={closeModal} className="rounded-full border border-slate-200 px-4 py-2 text-sm text-slate-600 hover:bg-slate-50">Close</button>
-          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close account dialog"
+            className="store-icon-button -mt-1 -mr-1 shrink-0"
+          >
+            <FiX aria-hidden="true" className="h-5 w-5" />
+          </button>
         </div>
 
-        <div className="max-h-[calc(100vh-10rem)] overflow-y-auto px-6 py-6 sm:px-8 sm:py-8">
-          {currentUser ? (
-            <div className="space-y-4">
-              <div className="rounded-3xl border border-slate-200 bg-slate-50 p-6">
-                <p className="text-sm text-slate-500">Signed in as</p>
-                <p className="mt-2 text-lg font-semibold text-slate-950">{`${currentUser.firstName} ${currentUser.lastName}`}</p>
-                <p className="text-sm text-slate-500">{currentUser.email}</p>
+        {currentUser ? (
+          <div className="space-y-4">
+            <p className="break-words text-sm text-slate-600">{currentUser.email}</p>
+            {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
+            <button type="button" onClick={handleLogout} disabled={isSubmitting} className="primary-button w-full">
+              {isSubmitting ? 'Signing out…' : 'Sign out'}
+            </button>
+          </div>
+        ) : (
+          <>
+            <form key={mode} onSubmit={handleSubmit} aria-busy={isSubmitting} className="space-y-4">
+              {isSignup && (
+                <label className="block text-sm font-medium text-slate-800">
+                  Full name
+                  <input ref={firstFieldRef} name="fullName" autoComplete="name" required maxLength={150} className="field-control mt-2 text-base!" />
+                </label>
+              )}
+              <label className="block text-sm font-medium text-slate-800">
+                Email address
+                <input
+                  ref={isSignup ? undefined : firstFieldRef}
+                  name="email"
+                  type="email"
+                  autoComplete="email"
+                  required
+                  maxLength={254}
+                  value={email}
+                  onChange={(event) => setEmail(event.target.value)}
+                  className="field-control mt-2 text-base!"
+                />
+              </label>
+              <div>
+                <label htmlFor={passwordHintId + '-field'} className="block text-sm font-medium text-slate-800">Password</label>
+                <div className="relative mt-2">
+                  <input
+                    id={passwordHintId + '-field'}
+                    name="password"
+                    type={showPassword ? 'text' : 'password'}
+                    autoComplete={isSignup ? 'new-password' : 'current-password'}
+                    required
+                    minLength={isSignup ? 8 : undefined}
+                    aria-describedby={isSignup ? passwordHintId : undefined}
+                    className="field-control pr-20! text-base!"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((visible) => !visible)}
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                    className="absolute inset-y-0 right-1 my-auto h-11 rounded-lg px-3 text-sm font-semibold text-slate-700 hover:text-slate-950"
+                  >
+                    {showPassword ? 'Hide' : 'Show'}
+                  </button>
+                </div>
+                {isSignup && <p id={passwordHintId} className="mt-2 text-xs text-slate-600">Use at least 8 characters.</p>}
               </div>
-              <button onClick={async () => { await logout(); setSuccess('You have been signed out.'); }} className="w-full rounded-full bg-black px-6 py-3 text-sm uppercase tracking-[0.2em] font-semibold text-white hover:bg-amber-400 transition">Logout</button>
-            </div>
-          ) : mode === 'signup' ? (
-            <div className="grid gap-4 sm:grid-cols-2">
-              <label className="block text-sm text-slate-600">
-                First name
-                <input type="text" value={signupData.firstName} onChange={(e) => handleSignupChange('firstName', e.target.value)} className="mt-2 w-full rounded-sm border border-slate-200 bg-slate-50 px-4 py-3 text-sm focus:outline-none focus:border-amber-300" />
-              </label>
-              <label className="block text-sm text-slate-600">
-                Middle name
-                <input type="text" value={signupData.middleName} onChange={(e) => handleSignupChange('middleName', e.target.value)} className="mt-2 w-full rounded-sm border border-slate-200 bg-slate-50 px-4 py-3 text-sm focus:outline-none focus:border-amber-300" />
-              </label>
-              <label className="block text-sm text-slate-600">
-                Last name
-                <input type="text" value={signupData.lastName} onChange={(e) => handleSignupChange('lastName', e.target.value)} className="mt-2 w-full rounded-sm border border-slate-200 bg-slate-50 px-4 py-3 text-sm focus:outline-none focus:border-amber-300" />
-              </label>
-              <label className="block text-sm text-slate-600">
-                Email address
-                <input type="email" value={signupData.email} onChange={(e) => handleSignupChange('email', e.target.value)} className="mt-2 w-full rounded-sm border border-slate-200 bg-slate-50 px-4 py-3 text-sm focus:outline-none focus:border-amber-300" />
-              </label>
-              <label className="block text-sm text-slate-600 sm:col-span-2">
-                Password
-                <input type="password" value={signupData.password} onChange={(e) => handleSignupChange('password', e.target.value)} className="mt-2 w-full rounded-sm border border-slate-200 bg-slate-50 px-4 py-3 text-sm focus:outline-none focus:border-amber-300" />
-              </label>
-              <label className="block text-sm text-slate-600">
-                Country
-                <input type="text" value={signupData.country} onChange={(e) => handleSignupChange('country', e.target.value)} className="mt-2 w-full rounded-sm border border-slate-200 bg-slate-50 px-4 py-3 text-sm focus:outline-none focus:border-amber-300" />
-              </label>
-              <label className="block text-sm text-slate-600">
-                Phone number
-                <input type="tel" value={signupData.phone} onChange={(e) => handleSignupChange('phone', e.target.value)} className="mt-2 w-full rounded-sm border border-slate-200 bg-slate-50 px-4 py-3 text-sm focus:outline-none focus:border-amber-300" />
-              </label>
-              <label className="block text-sm text-slate-600 sm:col-span-2">
-                Address
-                <input type="text" value={signupData.address} onChange={(e) => handleSignupChange('address', e.target.value)} className="mt-2 w-full rounded-sm border border-slate-200 bg-slate-50 px-4 py-3 text-sm focus:outline-none focus:border-amber-300" />
-              </label>
-            </div>
-          ) : (
-            <div className="grid gap-4 sm:grid-cols-2">
-              <label className="block text-sm text-slate-600 sm:col-span-2">
-                Email address
-                <input type="email" value={signinData.email} onChange={(e) => handleSigninChange('email', e.target.value)} className="mt-2 w-full rounded-sm border border-slate-200 bg-slate-50 px-4 py-3 text-sm focus:outline-none focus:border-amber-300" />
-              </label>
-              <label className="block text-sm text-slate-600 sm:col-span-2">
-                Password
-                <input type="password" value={signinData.password} onChange={(e) => handleSigninChange('password', e.target.value)} className="mt-2 w-full rounded-sm border border-slate-200 bg-slate-50 px-4 py-3 text-sm focus:outline-none focus:border-amber-300" />
-              </label>
-            </div>
-          )}
-
-          {error && <p className="mt-6 text-sm text-red-500">{error}</p>}
-          {success && <p className="mt-6 text-sm text-emerald-600">{success}</p>}
-
-          {!currentUser && (
-            <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:items-center">
-              <button disabled={isSubmitting} onClick={handleSubmit} className="inline-flex items-center justify-center rounded-full bg-black px-6 py-3 text-sm uppercase tracking-[0.2em] font-semibold text-white hover:bg-amber-400 transition disabled:cursor-wait disabled:opacity-60">
-                {isSubmitting ? 'Please wait…' : mode === 'signup' ? 'Create Account' : 'Sign In'}
+              {error && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{error}</p>}
+              <button type="submit" disabled={isSubmitting} className="primary-button w-full">
+                {isSignup
+                  ? isSubmitting ? 'Creating account…' : 'Create account'
+                  : isSubmitting ? 'Signing in…' : 'Sign in'}
               </button>
-              <button onClick={() => setMode(mode === 'signup' ? 'signin' : 'signup')} className="inline-flex items-center justify-center rounded-full border border-slate-200 bg-slate-50 px-6 py-3 text-sm uppercase tracking-[0.2em] font-semibold text-slate-700 hover:bg-slate-100 transition">
-                {mode === 'signup' ? 'Already have an account?' : 'Create new account'}
+            </form>
+
+            <div className="mt-4 flex flex-wrap items-center justify-center gap-x-1.5 border-t border-slate-200 pt-3 text-sm">
+              <p className="text-slate-600">{isSignup ? 'Already have an account?' : 'New to Cianelle Luxe?'}</p>
+              <button
+                type="button"
+                onClick={switchMode}
+                disabled={isSubmitting}
+                className="rounded px-1 font-semibold text-slate-950 underline decoration-amber-600 underline-offset-4 disabled:opacity-50"
+              >
+                {isSignup ? 'Sign in' : 'Sign up'}
               </button>
             </div>
-          )}
-        </div>
+          </>
+        )}
       </div>
-    </div>,
+    </dialog>,
     document.body
   );
 };
+
+const AuthModal = ({ isOpen, onClose, initialMode = 'signin' }) => isOpen
+  ? <AccountDialog onClose={onClose} initialMode={initialMode} />
+  : null;
 
 export default AuthModal;

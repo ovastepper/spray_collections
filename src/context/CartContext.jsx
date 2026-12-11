@@ -1,72 +1,24 @@
-import { createContext, useContext, useEffect, useMemo, useState } from 'react';
-import {
-  createUserWithEmailAndPassword,
-  onAuthStateChanged,
-  signInWithEmailAndPassword,
-  signOut
-} from 'firebase/auth';
-import {
-  collection,
-  doc,
-  getDoc,
-  onSnapshot,
-  query,
-  serverTimestamp,
-  setDoc,
-  where
-} from 'firebase/firestore';
+import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { allProducts, curatedProductIds, products as initialProducts } from '../data/productData';
-import { adminUids, auth, db } from '../config/firebase';
+import { getCurrentUser, loginUser, logoutUser, registerUser } from '../Services/authService';
 import {
-  archiveInventoryProduct,
-  changeOrderStatus,
-  createOrder,
-  migrateInventory,
-  saveInventoryProduct,
-  seedCatalog
+  archiveInventoryProduct, changeOrderStatus, createOrder, getCatalog, getCompanyInfo,
+  getOrders, saveCompanyInfo, saveInventoryProduct, seedCatalog,
 } from '../Services/backendApi';
 
 const CartContext = createContext(null);
-
 const defaultCompanyInfo = {
-  name: 'Cianelle_Luxe Fragrances',
-  phone: '0247283407',
-  email: 'info@cianelle.com',
-  address: 'Kwadaso-Kumasi',
-  days: 'Monday – Saturday',
-  times: '8:00am GMT – 6:00pm'
+  name: 'Cianelle_Luxe Fragrances', phone: '0247283407', email: 'info@cianelle.com',
+  address: 'Kwadaso-Kumasi', days: 'Monday – Saturday', times: '8:00am GMT – 6:00pm',
 };
-
 const localProductsById = new Map(allProducts.map((product) => [product.id, product]));
-
 const loadStoredCart = () => {
   try {
-    const stored = localStorage.getItem('cartItems');
-    return stored ? JSON.parse(stored) : [];
+    const stored = JSON.parse(localStorage.getItem('cartItems') || '[]');
+    return Array.isArray(stored) ? stored : [];
   } catch {
     return [];
   }
-};
-
-const firebaseMessage = (error, fallback) => {
-  const messages = {
-    'auth/email-already-in-use': 'An account already exists for this email.',
-    'auth/invalid-credential': 'Invalid email or password.',
-    'auth/invalid-email': 'Please enter a valid email address.',
-    'auth/weak-password': 'Please choose a stronger password.',
-    'auth/too-many-requests': 'Too many attempts. Please wait and try again.'
-  };
-  return messages[error?.code] || fallback;
-};
-
-const toOrder = (snapshot) => {
-  const data = snapshot.data();
-  return {
-    ...data,
-    id: data.orderNumber || snapshot.id,
-    firestoreId: snapshot.id,
-    date: data.date || data.createdAt?.toDate?.().toLocaleDateString('en-GB') || ''
-  };
 };
 
 export const CartProvider = ({ children }) => {
@@ -76,241 +28,202 @@ export const CartProvider = ({ children }) => {
   const [currentUser, setCurrentUser] = useState(null);
   const [companyInfo, setCompanyInfo] = useState(defaultCompanyInfo);
   const [authReady, setAuthReady] = useState(false);
-  const [backendError, setBackendError] = useState('');
+  const [catalogError, setCatalogError] = useState('');
+  const [accountError, setAccountError] = useState('');
+  const [seedError, setSeedError] = useState('');
   const [seedStatus, setSeedStatus] = useState('idle');
-
-  const isAdmin = Boolean(currentUser?.uid && adminUids.includes(currentUser.uid));
+  const [refreshKey, setRefreshKey] = useState(0);
+  const authRevision = useRef(0);
+  const savedCompany = useRef('');
+  const isAdmin = currentUser?.role === 'admin';
+  const backendError = seedError || accountError || catalogError;
+  const refresh = () => setRefreshKey((value) => value + 1);
 
   useEffect(() => {
     localStorage.setItem('cartItems', JSON.stringify(cartItems));
   }, [cartItems]);
 
-  useEffect(() => onAuthStateChanged(auth, async (firebaseUser) => {
-    if (!firebaseUser) {
-      setCurrentUser(null);
-      setOrderHistory([]);
-      setAuthReady(true);
-      return;
-    }
+  useEffect(() => {
+    const controller = new AbortController();
+    let active = true;
+    const restoreSession = async () => {
+      const revision = authRevision.current;
+      try {
+        const { user } = await getCurrentUser({ signal: controller.signal });
+        if (!active || revision !== authRevision.current) return;
+        setCurrentUser((previous) => previous?.id === user.id && previous?.role === user.role ? previous : user);
+        setAccountError('');
+      } catch (error) {
+        if (!active || revision !== authRevision.current) return;
+        if (error.status === 401) {
+          setCurrentUser(null);
+          setOrderHistory([]);
+        } else {
+          setAccountError(error.message);
+        }
+      } finally {
+        if (active) setAuthReady(true);
+      }
+    };
+    restoreSession();
+    const timer = setInterval(restoreSession, 30000);
+    return () => { active = false; controller.abort(); clearInterval(timer); };
+  }, []);
 
-    try {
-      const profileSnapshot = await getDoc(doc(db, 'users', firebaseUser.uid));
-      const profile = profileSnapshot.exists() ? profileSnapshot.data() : {};
-      setCurrentUser({
-        ...profile,
-        id: firebaseUser.uid,
-        uid: firebaseUser.uid,
-        email: firebaseUser.email,
-        firstName: profile.firstName || firebaseUser.email?.split('@')[0] || 'User',
-        lastName: profile.lastName || ''
-      });
-    } catch {
-      setCurrentUser({
-        id: firebaseUser.uid,
-        uid: firebaseUser.uid,
-        email: firebaseUser.email,
-        firstName: firebaseUser.email?.split('@')[0] || 'User',
-        lastName: ''
-      });
-    } finally {
-      setAuthReady(true);
-    }
-  }), []);
-
-  useEffect(() => onSnapshot(collection(db, 'products'), (snapshot) => {
-    if (snapshot.empty) {
-      setProducts(initialProducts);
-      return;
-    }
-
-    const nextProducts = snapshot.docs
-      .map((productDoc) => {
-        const data = productDoc.data();
-        return {
-          ...localProductsById.get(productDoc.id),
-          ...data,
-          id: productDoc.id,
-          image: localProductsById.get(productDoc.id)?.image || data.image || ''
-        };
-      })
-      .filter((product) => curatedProductIds.has(product.id))
-      .filter((product) => !product.archived)
-      .sort((a, b) => (a.sortIndex ?? 9999) - (b.sortIndex ?? 9999));
-    setProducts(nextProducts);
-    setBackendError('');
-  }, () => setBackendError('Unable to load the product catalogue from Firebase.')), []);
-
-  useEffect(() => onSnapshot(doc(db, 'settings', 'company'), (snapshot) => {
-    if (snapshot.exists()) {
-      setCompanyInfo({ ...defaultCompanyInfo, ...snapshot.data() });
-    }
-  }, () => setBackendError('Unable to load company settings from Firebase.')), []);
+  useEffect(() => {
+    const controller = new AbortController();
+    let active = true;
+    const loadCatalog = async () => {
+      try {
+        const [catalog, company] = await Promise.all([
+          getCatalog({ signal: controller.signal }), getCompanyInfo({ signal: controller.signal }),
+        ]);
+        if (!active) return;
+        // An empty database is authoritative: archived products must not reappear as defaults.
+        setProducts(catalog.products
+          .filter((product) => curatedProductIds.has(product.id) && !product.archived)
+          .map((product) => ({ ...localProductsById.get(product.id), ...product, image: localProductsById.get(product.id)?.image || '' })));
+        const companyJson = JSON.stringify(company.companyInfo);
+        if (savedCompany.current !== companyJson) {
+          savedCompany.current = companyJson;
+          setCompanyInfo({ ...defaultCompanyInfo, ...company.companyInfo });
+        }
+        setCatalogError('');
+      } catch (error) {
+        if (active) setCatalogError(error.message);
+      }
+    };
+    loadCatalog();
+    const timer = setInterval(loadCatalog, 15000);
+    return () => { active = false; controller.abort(); clearInterval(timer); };
+  }, [refreshKey]);
 
   useEffect(() => {
     if (!currentUser) return undefined;
-
-    const ordersRef = collection(db, 'orders');
-    const ordersQuery = isAdmin ? ordersRef : query(ordersRef, where('userId', '==', currentUser.uid));
-    return onSnapshot(ordersQuery, (snapshot) => {
-      const nextOrders = snapshot.docs.map(toOrder).sort((a, b) => {
-        const aTime = a.createdAt?.toMillis?.() || 0;
-        const bTime = b.createdAt?.toMillis?.() || 0;
-        return bTime - aTime;
-      });
-      setOrderHistory(nextOrders);
-      setBackendError('');
-    }, () => setBackendError('Unable to load orders from Firebase.'));
-  }, [currentUser, isAdmin]);
+    const controller = new AbortController();
+    let active = true;
+    const loadOrders = async () => {
+      try {
+        const { orders } = await getOrders({ signal: controller.signal });
+        if (!active) return;
+        setOrderHistory(orders.map((order) => ({
+          ...order, orderId: order.id, id: order.orderNumber || order.id,
+          date: order.createdAt ? new Date(order.createdAt).toLocaleDateString('en-GB') : '',
+        })));
+        setAccountError('');
+      } catch (error) {
+        if (!active) return;
+        if (error.status === 401) {
+          setCurrentUser(null);
+          setOrderHistory([]);
+        }
+        setAccountError(error.message);
+      }
+    };
+    loadOrders();
+    const timer = setInterval(loadOrders, 15000);
+    return () => { active = false; controller.abort(); clearInterval(timer); };
+  }, [currentUser, refreshKey]);
 
   useEffect(() => {
     if (!isAdmin || seedStatus !== 'idle') return;
-
-    const seedInitialData = async () => {
+    const seed = async () => {
       setSeedStatus('running');
       try {
         await seedCatalog(initialProducts, defaultCompanyInfo);
         setSeedStatus('complete');
+        setSeedError('');
+        setRefreshKey((value) => value + 1);
       } catch (error) {
-        console.error('Firebase seed failed:', error);
-        setBackendError('The initial Firebase catalogue seed failed. Check Firestore rules and try signing in again.');
         setSeedStatus('failed');
+        setSeedError(error.message || 'Unable to initialize the catalogue.');
       }
     };
-
-    seedInitialData();
-  }, [isAdmin, seedStatus]);
-
-  useEffect(() => {
-    if (!isAdmin || seedStatus !== 'complete') return;
-    migrateInventory().catch((error) => {
-      setBackendError(error.message || 'Unable to initialize inventory fields.');
-    });
+    seed();
   }, [isAdmin, seedStatus]);
 
   const addToCart = (product) => {
     setCartItems((items) => {
-      const itemId = product.id || `item-${Date.now()}`;
-      const existing = items.find((item) => item.id === itemId);
-      const stockLimit = product.trackInventory === false ? 20 : Number(product.stock ?? 0);
-      if (existing) {
-        return items.map((item) => (
-          item.id === itemId ? { ...item, ...product, qty: Math.min(item.qty + 1, stockLimit) } : item
-        ));
-      }
+      const existing = items.find((item) => item.id === product.id);
+      const stockLimit = product.trackInventory === false ? 20 : Math.min(20, Number(product.stock ?? 0));
       if (stockLimit < 1) return items;
-      return [...items, { ...product, id: itemId, qty: 1 }];
+      if (existing) return items.map((item) => item.id === product.id ? { ...item, ...product, qty: Math.min(item.qty + 1, stockLimit) } : item);
+      return [...items, { ...product, qty: 1 }];
     });
   };
-
   const removeFromCart = (productId) => setCartItems((items) => items.filter((item) => item.id !== productId));
-
   const updateQty = (productId, qty) => {
     setCartItems((items) => items.map((item) => {
       if (item.id !== productId) return item;
       const product = products.find((entry) => entry.id === productId);
-      const stockLimit = product?.trackInventory === false ? 20 : Number(product?.stock ?? item.stock ?? 0);
+      const stockLimit = product?.trackInventory === false ? 20 : Math.min(20, Number(product?.stock ?? item.stock ?? 0));
       return { ...item, ...product, qty: Math.min(Math.max(1, qty), Math.max(1, stockLimit)) };
     }));
   };
-
   const clearCart = () => setCartItems([]);
 
-  const signup = async ({ firstName, middleName, lastName, email, password, country, address, phone }) => {
-    const emailLower = email.trim().toLowerCase();
-    if (!firstName || !lastName || !emailLower || !password || !country || !address || !phone) {
-      return { success: false, message: 'All required sign-up fields must be completed.' };
-    }
-
+  const signup = async (profile) => {
     try {
-      const credential = await createUserWithEmailAndPassword(auth, emailLower, password);
-      const profile = {
-        uid: credential.user.uid,
-        firstName: firstName.trim(),
-        middleName: middleName.trim(),
-        lastName: lastName.trim(),
-        email: emailLower,
-        country: country.trim(),
-        address: address.trim(),
-        phone: phone.trim(),
-        createdAt: serverTimestamp()
-      };
-      await setDoc(doc(db, 'users', credential.user.uid), profile);
-      setCurrentUser({ ...profile, id: credential.user.uid, createdAt: new Date() });
+      const { user } = await registerUser(profile);
+      authRevision.current += 1;
+      setOrderHistory([]);
+      setCurrentUser(user);
+      setAccountError('');
       return { success: true, message: 'Account created successfully. You are now signed in.' };
     } catch (error) {
-      return { success: false, message: firebaseMessage(error, 'Unable to create the account. Please try again.') };
+      return { success: false, message: error.message };
     }
   };
-
   const login = async ({ email, password }) => {
-    const emailLower = email.trim().toLowerCase();
-    if (!emailLower || !password) {
-      return { success: false, message: 'Email and password are required.' };
-    }
-
     try {
-      await signInWithEmailAndPassword(auth, emailLower, password);
+      const { user } = await loginUser(email, password);
+      authRevision.current += 1;
+      setOrderHistory([]);
+      setCurrentUser(user);
+      setAccountError('');
+      setSeedStatus('idle');
       return { success: true, message: 'Successfully signed in.' };
     } catch (error) {
-      return { success: false, message: firebaseMessage(error, 'Unable to sign in. Please try again.') };
+      return { success: false, message: error.message };
     }
   };
-
-  const logout = async () => signOut(auth);
-
-  const submitOrder = async ({ items }) => {
-    if (!items.length || !currentUser) {
-      return { success: false, message: 'Sign in and add items before placing an order.' };
-    }
-
+  const logout = async () => {
     try {
-      const result = await createOrder(items);
+      await logoutUser();
+      authRevision.current += 1;
+      setCurrentUser(null);
+      setOrderHistory([]);
+      setAccountError('');
+    } catch (error) {
+      setAccountError(error.message);
+      throw error;
+    }
+  };
+  const submitOrder = async ({ items, delivery }) => {
+    if (!items.length || !currentUser) return { success: false, message: 'Sign in and add items before placing an order.' };
+    try {
+      const result = await createOrder(items, delivery);
       clearCart();
+      refresh();
       return { success: true, orderId: result.orderNumber, total: result.total };
     } catch (error) {
-      return { success: false, message: error.message || 'Unable to save your order. Please try again.' };
+      refresh();
+      return { success: false, message: error.message };
     }
   };
-
-  const updateProduct = async (id, changes) => saveInventoryProduct(id, changes);
-
-  const deleteProductById = async (productId) => archiveInventoryProduct(productId);
-
-  const updateOrderStatus = async (orderId, status, note = '') => changeOrderStatus(orderId, status, note);
-
-  const updateCompanyInfo = async (nextCompanyInfo) => {
-    await setDoc(doc(db, 'settings', 'company'), nextCompanyInfo, { merge: true });
-  };
-
+  const updateProduct = async (id, changes) => { await saveInventoryProduct(id, changes); refresh(); };
+  const deleteProductById = async (id) => { await archiveInventoryProduct(id); refresh(); };
+  const updateOrderStatus = async (id, status, note = '') => { await changeOrderStatus(id, status, note); refresh(); };
+  const updateCompanyInfo = async (info) => { await saveCompanyInfo(info); refresh(); };
   const totalItems = useMemo(() => cartItems.reduce((count, item) => count + item.qty, 0), [cartItems]);
   const totalPrice = useMemo(() => cartItems.reduce((sum, item) => sum + item.qty * item.price, 0), [cartItems]);
 
   return (
     <CartContext.Provider value={{
-      cartItems,
-      addToCart,
-      removeFromCart,
-      updateQty,
-      clearCart,
-      totalItems,
-      totalPrice,
-      orderHistory,
-      submitOrder,
-      updateOrderStatus,
-      products,
-      updateProduct,
-      deleteProductById,
-      currentUser,
-      signup,
-      login,
-      logout,
-      isAdmin,
-      authReady,
-      companyInfo,
-      setCompanyInfo,
-      updateCompanyInfo,
-      backendError,
-      seedStatus
+      cartItems, addToCart, removeFromCart, updateQty, clearCart, totalItems, totalPrice,
+      orderHistory, submitOrder, updateOrderStatus, products, updateProduct, deleteProductById,
+      currentUser, signup, login, logout, isAdmin, authReady, companyInfo, setCompanyInfo,
+      updateCompanyInfo, backendError, seedStatus,
     }}>
       {children}
     </CartContext.Provider>
