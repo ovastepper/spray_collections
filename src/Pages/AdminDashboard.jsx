@@ -360,7 +360,7 @@ const AdminDashboard = () => {
                     aria-label="Product inventory table"
                     tabIndex={0}
                   >
-                    <table className="w-full min-w-[1100px] border-separate border-spacing-y-3">
+                    <table className="inventory-table w-full min-w-[1100px] border-separate border-spacing-y-3">
                       <thead>
                         <tr className="text-left text-xs uppercase tracking-[0.3em] text-slate-500">
                           <th className="px-4 py-3">Product</th>
@@ -376,13 +376,13 @@ const AdminDashboard = () => {
                       <tbody>
                         {filteredProducts.map((product) => (
                           <tr key={product.id} className="bg-slate-50 rounded-3xl">
-                            <td className="px-4 py-4 align-top">
+                            <td data-field="Product" className="px-4 py-4 align-top">
                               <div className="font-semibold text-slate-950">
                                 {product.name} {product.size}
                               </div>
                               <div className="text-xs text-slate-500">{product.description}</div>
                             </td>
-                            <td className="px-4 py-4 align-top">
+                            <td data-field="Photo" className="px-4 py-4 align-top">
                               {product.image ? (
                                 <img
                                   src={product.image}
@@ -395,7 +395,7 @@ const AdminDashboard = () => {
                                 </div>
                               )}
                             </td>
-                            <td className="px-4 py-4 align-top">
+                            <td data-field="Category" className="px-4 py-4 align-top">
                               <select
                                 aria-label={'Category for ' + product.name}
                                 value={editBuffer[product.id]?.category ?? product.category}
@@ -409,7 +409,7 @@ const AdminDashboard = () => {
                                 ))}
                               </select>
                             </td>
-                            <td className="px-4 py-4 align-top">
+                            <td data-field="Price (GHS)" className="px-4 py-4 align-top">
                               <input
                                 type="number"
                                 aria-label={'Price for ' + product.name}
@@ -420,7 +420,7 @@ const AdminDashboard = () => {
                                 className="field-control w-24!"
                               />
                             </td>
-                            <td className="px-4 py-4 align-top">
+                            <td data-field="Stock" className="px-4 py-4 align-top">
                               <input
                                 type="number"
                                 min="0"
@@ -435,7 +435,7 @@ const AdminDashboard = () => {
                                 }`}
                               />
                             </td>
-                            <td className="px-4 py-4 align-top">
+                            <td data-field="Low-stock alert" className="px-4 py-4 align-top">
                               <input
                                 type="number"
                                 min="0"
@@ -450,7 +450,7 @@ const AdminDashboard = () => {
                                 className="field-control w-24!"
                               />
                             </td>
-                            <td className="px-4 py-4 align-top">
+                            <td data-field="Availability" className="px-4 py-4 align-top">
                               <button
                                 type="button"
                                 aria-label={
@@ -465,7 +465,7 @@ const AdminDashboard = () => {
                                 {product.available ? 'Available' : 'Unavailable'}
                               </button>
                             </td>
-                            <td className="px-4 py-4 align-top space-y-2">
+                            <td data-field="Actions" className="px-4 py-4 align-top space-y-2">
                               <label className="block text-sm">
                                 <input
                                   type="checkbox"

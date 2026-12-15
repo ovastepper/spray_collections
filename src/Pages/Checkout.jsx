@@ -1,6 +1,6 @@
 import { request } from '../Services/client';
 import { checkoutTotals } from '../../pricing';
-import { useState } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { FiArrowLeft } from 'react-icons/fi';
 import { useCart } from '../context/CartContext';
@@ -22,6 +22,10 @@ const Checkout = () => {
   const navigate = useNavigate();
   const [isAuthOpen, setIsAuthOpen] = useState(false);
   const [orderError, setOrderError] = useState('');
+  const alertRef = useRef(null);
+  useEffect(() => {
+    if (orderError) alertRef.current?.scrollIntoView({ block: 'center' });
+  }, [orderError]);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [startingPayment, setStartingPayment] = useState(false);
 
@@ -123,10 +127,14 @@ const Checkout = () => {
         ) : (
           <div className="order-layout">
             <div>
-              <section className="order-layer" aria-labelledby="checkout-items">
-                <h2 id="checkout-items" className="order-subtitle">
-                  Your items
-                </h2>
+              <details
+                className="order-layer bag-review"
+                open={window.matchMedia('(min-width: 660px)').matches}
+              >
+                <summary>
+                  Review bag · {totalItems} {totalItems === 1 ? 'item' : 'items'} · GHS{' '}
+                  {totalPrice.toFixed(2)}
+                </summary>
                 <ul>
                   {cartItems.map((item) => (
                     <li key={item.id} className="checkout-item">
@@ -142,7 +150,7 @@ const Checkout = () => {
                     </li>
                   ))}
                 </ul>
-              </section>
+              </details>
               <section className="order-layer" aria-labelledby="delivery-title">
                 <h2 id="delivery-title" className="order-subtitle">
                   {currentUser ? 'Delivery details' : 'Guest checkout'}
@@ -198,7 +206,7 @@ const Checkout = () => {
                   </label>
                   <fieldset>
                     <legend className="font-semibold mb-2">How would you like to receive your order?</legend>
-                    <div className="flex flex-wrap gap-5">
+                    <div className="delivery-options">
                       <label>
                         <input
                           type="radio"
@@ -294,7 +302,7 @@ const Checkout = () => {
               </section>
             </div>
 
-            <aside className="order-summary">
+            <aside className="order-summary checkout-summary">
               <h2 className="order-subtitle">Order summary</h2>
               <dl>
                 <div>
@@ -327,10 +335,11 @@ const Checkout = () => {
               <button
                 type="submit"
                 form="checkout-delivery"
-                className="primary-button"
+                className="primary-button submit-order"
                 disabled={isSubmitting || startingPayment}
               >
                 {isSubmitting ? 'Placing order…' : 'Place order'}
+                {!isSubmitting && <span> · GHS {total.toFixed(2)}</span>}
               </button>
               {(paystackTest || paystackLive) && (
                 <div className="mt-5">
@@ -355,7 +364,7 @@ const Checkout = () => {
                 </div>
               )}
               {orderError && (
-                <p role="alert" className="mt-4 text-sm text-red-700">
+                <p ref={alertRef} role="alert" className="mt-4 text-sm text-red-700">
                   {orderError}
                 </p>
               )}

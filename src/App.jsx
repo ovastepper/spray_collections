@@ -1,3 +1,4 @@
+import './discovery.css';
 import { Recovery } from './Components/Security';
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { BrowserRouter as Router, Routes, Route, useLocation } from 'react-router-dom';
@@ -10,6 +11,7 @@ import Home from './Pages/Home';
 const StoreGuide = lazy(() => import('./Pages/StoreGuide'));
 const Details = lazy(() => import('./Pages/Details'));
 const About = lazy(() => import('./Pages/About'));
+const Finder = lazy(() => import('./Pages/Finder'));
 const Menu = lazy(() => import('./Pages/Menu'));
 const Contact = lazy(() => import('./Pages/Contact'));
 const CategoryPage = lazy(() => import('./Pages/CategoryPage'));
@@ -54,6 +56,7 @@ function App() {
               <Routes>
                 <Route path="/" element={<Home />} />
                 <Route path="/about" element={<About />} />
+                <Route path="/finder" element={<Finder />} />
                 <Route path="/menu" element={<Menu />} />
                 <Route path="/contact" element={<Contact />} />
                 <Route path="/categories/:category" element={<CategoryPage />} />

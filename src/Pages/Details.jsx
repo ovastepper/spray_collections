@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { useCallback, useEffect, useState, useRef } from 'react';
+import { Link, useParams, useLocation, useNavigate } from 'react-router-dom';
 import { useCart } from '../context/CartContext';
 import { request } from '../Services/client';
 import ProductCard from '../Components/ProductCard';
@@ -7,10 +7,35 @@ import ProductCard from '../Components/ProductCard';
 const stored = (key) => JSON.parse(localStorage.getItem(key) || '[]');
 
 function Fragrance({ product }) {
-  const { products, addToCart, currentUser, mailReady, cartItems } = useCart();
+  const { products, addToCart, currentUser, mailReady, cartItems, favourites, toggleFavourite, companyInfo } =
+    useCart();
   const { name, id, price, description, notes, size, images } = product;
   const [photo, setPhoto] = useState(product.image);
-  const [saved, setSaved] = useState(() => stored('favourites').includes(id));
+  const saved = favourites.includes(id);
+  const zoom = useRef(null),
+    start = useRef(null);
+  const locationState = useLocation().state,
+    navigate = useNavigate();
+  const versions = products.filter(
+    (p) => p.size && p.name.toLowerCase() === name.toLowerCase() && p.slug === product.slug,
+  );
+  const facts = [
+    ['Scent family', product.family],
+    ['Top notes', product.topNotes],
+    ['Heart notes', product.heartNotes],
+    ['Base notes', product.baseNotes],
+    ['Intensity', product.strength],
+    ['Longevity', product.longevity],
+    ['Occasion', product.occasion],
+  ].filter(([, v]) => v);
+  const gallery = images?.length ? images.map((i) => '/api/photos/' + i) : [photo];
+  function swipe(e) {
+    if (start.current === null) return;
+    const dx = e.changedTouches[0].clientX - start.current;
+    start.current = null;
+    if (Math.abs(dx) > 50)
+      setPhoto(gallery[(gallery.indexOf(photo) + (dx > 0 ? -1 : 1) + gallery.length) % gallery.length]);
+  }
   const [reviews, setReviews] = useState([]);
   const [message, setMessage] = useState('');
   const others = products.filter((p) => p.id !== id && p.slug === product.slug).slice(0, 4);
@@ -40,23 +65,49 @@ function Fragrance({ product }) {
     };
   }, [id, name, description, load]);
   function toggle() {
-    const ids = stored('favourites').filter((i) => i !== id);
-    if (!saved) ids.unshift(id);
-    localStorage.setItem('favourites', JSON.stringify(ids));
-    setSaved(!saved);
+    toggleFavourite(id);
   }
   return (
     <main className="content-shell storefront-page">
-      <Link className="store-text-link" to="/menu">
-        Back to fragrances
-      </Link>
+      {locationState?.fromShop ? (
+        <button className="store-text-link" onClick={() => navigate(-1)}>
+          Back to fragrances
+        </button>
+      ) : (
+        <Link className="store-text-link" to="/menu">
+          Back to fragrances
+        </Link>
+      )}
       <section className="grid md:grid-cols-2 gap-8 my-8 items-start">
         <div className="min-w-0">
-          {photo && <img className="w-full max-h-[60vh] object-contain bg-white" src={photo} alt={name} />}
+          {photo && (
+            <>
+              <button
+                className="zoom-trigger"
+                onClick={() => zoom.current.showModal()}
+                onTouchStart={(e) => (start.current = e.touches[0].clientX)}
+                onTouchEnd={swipe}
+              >
+                <img src={photo} alt={name} />
+                <span>Enlarge</span>
+              </button>
+              <dialog className="photo-zoom" ref={zoom} aria-label="Enlarged product photo">
+                <button className="secondary-button" onClick={() => zoom.current.close()}>
+                  Close photo
+                </button>
+                <img src={photo} alt={name} />
+              </dialog>
+            </>
+          )}
           {images?.length > 1 && (
             <div className="flex flex-wrap gap-3 mt-4">
               {images.map((key, index) => (
-                <button type="button" key={key} onClick={() => setPhoto('/api/photos/' + key)}>
+                <button
+                  type="button"
+                  key={key}
+                  aria-pressed={photo === '/api/photos/' + key}
+                  onClick={() => setPhoto('/api/photos/' + key)}
+                >
                   <img
                     className="w-16 h-20 object-contain"
                     src={'/api/photos/' + key}
@@ -73,7 +124,41 @@ function Fragrance({ product }) {
             {name} {size}
           </h1>
           <p className="store-price">GHS {price.toFixed(2)}</p>
+          {versions.length > 1 && (
+            <div className="choices">
+              {versions.map((v) => (
+                <Link
+                  key={v.id}
+                  className="secondary-button"
+                  aria-current={id === v.id ? 'page' : undefined}
+                  state={locationState}
+                  replace
+                  to={'/product/' + encodeURIComponent(v.id)}
+                >
+                  {v.size}
+                </Link>
+              ))}
+            </div>
+          )}
           <p>{description}</p>
+          {facts.length > 0 && (
+            <dl className="scent-facts">
+              {facts.map(([k, v]) => (
+                <div key={k}>
+                  <dt>{k}</dt>
+                  <dd>{v}</dd>
+                </div>
+              ))}
+            </dl>
+          )}
+          <Link className="store-muted" to="/store-guide">
+            Free pickup ·{' '}
+            {companyInfo.zones?.length
+              ? 'Delivery by area'
+              : companyInfo.deliveryFee
+                ? 'Delivery GHS ' + companyInfo.deliveryFee
+                : 'Delivery fee shown at checkout'}
+          </Link>
           {notes && (
             <p>
               <strong>Scent notes</strong>
@@ -83,10 +168,10 @@ function Fragrance({ product }) {
           )}
           <button
             disabled={!product.available || qty >= max}
-            className="primary-button"
+            className="primary-button buy-fragrance"
             onClick={() => {
               addToCart(product);
-              setMessage('Added to your bag.');
+              setMessage('');
             }}
           >
             {!product.available ? 'Sold out' : qty >= max ? 'Limit reached' : 'Add to bag'}

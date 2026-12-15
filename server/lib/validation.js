@@ -34,7 +34,17 @@ export const productChanges = (changes) => {
     if (Object.hasOwn(changes, field))
       result[field] = text(changes[field], field, { max: field === 'description' ? 2000 : 200 });
   }
-  for (const field of ['size', 'notes']) {
+  for (const field of [
+    'size',
+    'notes',
+    'family',
+    'occasion',
+    'strength',
+    'longevity',
+    'topNotes',
+    'heartNotes',
+    'baseNotes',
+  ]) {
     if (Object.hasOwn(changes, field))
       result[field] = text(changes[field], field, { optional: true, max: 250 });
   }

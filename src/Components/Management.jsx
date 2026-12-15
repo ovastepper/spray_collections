@@ -1,3 +1,4 @@
+import { families, occasions, strengths } from '../data/discovery';
 import { useEffect, useState } from 'react';
 import { request } from '../Services/client';
 import { categoryFolders } from '../data/productData';
@@ -33,6 +34,12 @@ export function Editor({ product = {}, done }) {
         size: fields.get('size'),
         description: fields.get('description'),
         notes: fields.get('notes'),
+        ...Object.fromEntries(
+          ['family', 'occasion', 'strength', 'longevity', 'topNotes', 'heartNotes', 'baseNotes'].map((k) => [
+            k,
+            fields.get(k) || '',
+          ]),
+        ),
         category: category.name,
         slug: category.slug,
         memberPreview: fields.has('memberPreview'),
@@ -109,6 +116,36 @@ export function Editor({ product = {}, done }) {
           placeholder="Bergamot, jasmine, cedar"
         />
       </label>
+      <details className="profile-fields">
+        <summary>Fragrance profile and finder</summary>
+        <p className="store-muted">Use confirmed details only. Leave unknown attributes blank.</p>
+        {[
+          ['family', 'Scent family', families],
+          ['occasion', 'Occasion', occasions],
+          ['strength', 'Intensity', strengths],
+        ].map(([field, label, options]) => (
+          <label key={field}>
+            {label}
+            <select className="field-control" name={field} defaultValue={product[field] || ''}>
+              <option value="">Unspecified</option>
+              {options.map((o) => (
+                <option key={o}>{o}</option>
+              ))}
+            </select>
+          </label>
+        ))}
+        {[
+          ['longevity', 'Longevity'],
+          ['topNotes', 'Top notes'],
+          ['heartNotes', 'Heart notes'],
+          ['baseNotes', 'Base notes'],
+        ].map(([field, label]) => (
+          <label key={field}>
+            {label}
+            <input className="field-control" name={field} defaultValue={product[field]} maxLength="250" />
+          </label>
+        ))}
+      </details>
       <label>
         Description
         <textarea

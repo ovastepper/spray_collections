@@ -8,9 +8,21 @@ const HeroCarousel = () => (
     <div className="content-shell">
       <div className="hero-text">
         <p className="store-kicker">Cianelle Luxe Fragrances</p>
-        <h1 id="home-title">Find your<br className="hero-break" /> signature scent.</h1>
-        <p className="store-lede">Discover perfume oils, body sprays, and lasting fragrances curated in Ghana.</p>
-        <Link to="/menu" className="primary-button">Shop the collection <FiArrowRight aria-hidden="true" /></Link>
+        <h1 id="home-title">
+          Find your
+          <br className="hero-break" /> signature scent.
+        </h1>
+        <p className="store-lede">
+          Discover perfume oils, body sprays, and lasting fragrances curated in Ghana.
+        </p>
+        <div className="hero-links">
+          <Link to="/menu" className="primary-button">
+            Shop the collection <FiArrowRight aria-hidden="true" />
+          </Link>
+          <Link className="store-text-link" to="/finder">
+            Scent finder
+          </Link>
+        </div>
       </div>
     </div>
   </section>
