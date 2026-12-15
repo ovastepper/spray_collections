@@ -48,7 +48,7 @@ const BagDialog = ({ onClose }) => {
                   <li key={item.id} className="bag-item">
                     <img src={item.image} alt="" width="67" height="82" />
                     <div>
-                      <h3>{item.name}</h3>
+                      <h3>{item.name} {item.size}</h3>
                       <p className="store-muted">{'₵' + Number(item.price).toFixed(2)} each</p>
                       <div className="bag-quantity" role="group" aria-label={'Quantity for ' + item.name}>
                         <button type="button" aria-label={'Decrease quantity of ' + item.name} onClick={() => updateQty(item.id, item.qty - 1)} disabled={item.qty <= 1}><FiMinus aria-hidden="true" /></button>

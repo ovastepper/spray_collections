@@ -1,0 +1,17 @@
+name: Store availability
+on:
+  schedule:
+    - cron: '17 * * * *'
+  workflow_dispatch:
+permissions: {}
+jobs:
+  health:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Check database and catalogue
+        run: |
+          for endpoint in health products; do
+            curl --fail --silent --show-error --retry 2 --max-time 15 "https://spraycollections-forked.vercel.app/api/$endpoint" | jq -e '.success == true' | grep -qx true
+          done
+        shell: bash

@@ -1,15 +1,26 @@
-import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { allProducts, curatedProductIds, products as initialProducts } from '../data/productData';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { allProducts, products as initialProducts } from '../data/productData';
 import { getCurrentUser, loginUser, logoutUser, registerUser } from '../Services/authService';
 import {
-  archiveInventoryProduct, changeOrderStatus, createOrder, getCatalog, getCompanyInfo,
-  getOrders, saveCompanyInfo, saveInventoryProduct, seedCatalog,
+  archiveInventoryProduct,
+  changeOrderStatus,
+  createOrder,
+  getCatalog,
+  getCompanyInfo,
+  getOrders,
+  saveCompanyInfo,
+  saveInventoryProduct,
+  seedCatalog,
 } from '../Services/backendApi';
 
 const CartContext = createContext(null);
 const defaultCompanyInfo = {
-  name: 'Cianelle_Luxe Fragrances', phone: '0247283407', email: 'info@cianelle.com',
-  address: 'Kwadaso-Kumasi', days: 'Monday – Saturday', times: '8:00am GMT – 6:00pm',
+  name: 'Cianelle_Luxe Fragrances',
+  phone: '0247283407',
+  email: 'info@cianelle.com',
+  address: 'Kwadaso-Kumasi',
+  days: 'Monday – Saturday',
+  times: '8:00am GMT – 6:00pm',
 };
 const localProductsById = new Map(allProducts.map((product) => [product.id, product]));
 const loadStoredCart = () => {
@@ -24,10 +35,14 @@ const loadStoredCart = () => {
 export const CartProvider = ({ children }) => {
   const [cartItems, setCartItems] = useState(loadStoredCart);
   const [orderHistory, setOrderHistory] = useState([]);
-  const [products, setProducts] = useState(initialProducts);
+  const [catalogReady, setCatalogReady] = useState(false);
+  const [products, setProducts] = useState([]);
   const [currentUser, setCurrentUser] = useState(null);
   const [companyInfo, setCompanyInfo] = useState(defaultCompanyInfo);
   const [authReady, setAuthReady] = useState(false);
+  const [paystackLive, setLive] = useState(false);
+  const [mailReady, setMail] = useState(false);
+  const [paystackTest, setPaystackTest] = useState(false);
   const [catalogError, setCatalogError] = useState('');
   const [accountError, setAccountError] = useState('');
   const [seedError, setSeedError] = useState('');
@@ -51,7 +66,14 @@ export const CartProvider = ({ children }) => {
       try {
         const { user } = await getCurrentUser({ signal: controller.signal });
         if (!active || revision !== authRevision.current) return;
-        setCurrentUser((previous) => previous?.id === user.id && previous?.role === user.role ? previous : user);
+        setCurrentUser((previous) =>
+          previous?.id === user.id &&
+          previous?.role === user.role &&
+          previous?.verified === user.verified &&
+          previous?.factorEnabled === user.factorEnabled
+            ? previous
+            : user,
+        );
         setAccountError('');
       } catch (error) {
         if (!active || revision !== authRevision.current) return;
@@ -67,7 +89,11 @@ export const CartProvider = ({ children }) => {
     };
     restoreSession();
     const timer = setInterval(restoreSession, 30000);
-    return () => { active = false; controller.abort(); clearInterval(timer); };
+    return () => {
+      active = false;
+      controller.abort();
+      clearInterval(timer);
+    };
   }, []);
 
   useEffect(() => {
@@ -76,13 +102,31 @@ export const CartProvider = ({ children }) => {
     const loadCatalog = async () => {
       try {
         const [catalog, company] = await Promise.all([
-          getCatalog({ signal: controller.signal }), getCompanyInfo({ signal: controller.signal }),
+          getCatalog({ signal: controller.signal }),
+          getCompanyInfo({ signal: controller.signal }),
         ]);
         if (!active) return;
         // An empty database is authoritative: archived products must not reappear as defaults.
-        setProducts(catalog.products
-          .filter((product) => curatedProductIds.has(product.id) && !product.archived)
-          .map((product) => ({ ...localProductsById.get(product.id), ...product, image: localProductsById.get(product.id)?.image || '' })));
+        setCatalogReady(true);
+        const fresh = catalog.products
+          .filter((product) => !product.archived)
+          .map((product) => ({
+            ...localProductsById.get(product.id),
+            ...product,
+            image: product.images?.length
+              ? '/api/photos/' + product.images[0]
+              : localProductsById.get(product.id)?.image || '',
+          }));
+        setProducts(fresh);
+        setCartItems((old) =>
+          old.map((item) => {
+            const current = fresh.find((p) => p.id === item.id);
+            return current ? { ...current, qty: item.qty } : item;
+          }),
+        );
+        setLive(!!company.paystackLive);
+        setMail(!!company.mailReady);
+        setPaystackTest(company.paystackTest === true);
         const companyJson = JSON.stringify(company.companyInfo);
         if (savedCompany.current !== companyJson) {
           savedCompany.current = companyJson;
@@ -95,8 +139,12 @@ export const CartProvider = ({ children }) => {
     };
     loadCatalog();
     const timer = setInterval(loadCatalog, 15000);
-    return () => { active = false; controller.abort(); clearInterval(timer); };
-  }, [refreshKey]);
+    return () => {
+      active = false;
+      controller.abort();
+      clearInterval(timer);
+    };
+  }, [refreshKey, currentUser]);
 
   useEffect(() => {
     if (!currentUser) return undefined;
@@ -106,10 +154,14 @@ export const CartProvider = ({ children }) => {
       try {
         const { orders } = await getOrders({ signal: controller.signal });
         if (!active) return;
-        setOrderHistory(orders.map((order) => ({
-          ...order, orderId: order.id, id: order.orderNumber || order.id,
-          date: order.createdAt ? new Date(order.createdAt).toLocaleDateString('en-GB') : '',
-        })));
+        setOrderHistory(
+          orders.map((order) => ({
+            ...order,
+            orderId: order.id,
+            id: order.orderNumber || order.id,
+            date: order.createdAt ? new Date(order.createdAt).toLocaleDateString('en-GB') : '',
+          })),
+        );
         setAccountError('');
       } catch (error) {
         if (!active) return;
@@ -122,7 +174,11 @@ export const CartProvider = ({ children }) => {
     };
     loadOrders();
     const timer = setInterval(loadOrders, 15000);
-    return () => { active = false; controller.abort(); clearInterval(timer); };
+    return () => {
+      active = false;
+      controller.abort();
+      clearInterval(timer);
+    };
   }, [currentUser, refreshKey]);
 
   useEffect(() => {
@@ -147,20 +203,27 @@ export const CartProvider = ({ children }) => {
       const existing = items.find((item) => item.id === product.id);
       const stockLimit = product.trackInventory === false ? 20 : Math.min(20, Number(product.stock ?? 0));
       if (stockLimit < 1) return items;
-      if (existing) return items.map((item) => item.id === product.id ? { ...item, ...product, qty: Math.min(item.qty + 1, stockLimit) } : item);
+      if (existing)
+        return items.map((item) =>
+          item.id === product.id ? { ...item, ...product, qty: Math.min(item.qty + 1, stockLimit) } : item,
+        );
       return [...items, { ...product, qty: 1 }];
     });
   };
-  const removeFromCart = (productId) => setCartItems((items) => items.filter((item) => item.id !== productId));
+  const removeFromCart = (productId) =>
+    setCartItems((items) => items.filter((item) => item.id !== productId));
   const updateQty = (productId, qty) => {
-    setCartItems((items) => items.map((item) => {
-      if (item.id !== productId) return item;
-      const product = products.find((entry) => entry.id === productId);
-      const stockLimit = product?.trackInventory === false ? 20 : Math.min(20, Number(product?.stock ?? item.stock ?? 0));
-      return { ...item, ...product, qty: Math.min(Math.max(1, qty), Math.max(1, stockLimit)) };
-    }));
+    setCartItems((items) =>
+      items.map((item) => {
+        if (item.id !== productId) return item;
+        const product = products.find((entry) => entry.id === productId);
+        const stockLimit =
+          product?.trackInventory === false ? 20 : Math.min(20, Number(product?.stock ?? item.stock ?? 0));
+        return { ...item, ...product, qty: Math.min(Math.max(1, qty), Math.max(1, stockLimit)) };
+      }),
+    );
   };
-  const clearCart = () => setCartItems([]);
+  const clearCart = useCallback(() => setCartItems([]), []);
 
   const signup = async (profile) => {
     try {
@@ -174,9 +237,9 @@ export const CartProvider = ({ children }) => {
       return { success: false, message: error.message };
     }
   };
-  const login = async ({ email, password }) => {
+  const login = async ({ email, password, code }) => {
     try {
-      const { user } = await loginUser(email, password);
+      const { user } = await loginUser(email, password, code);
       authRevision.current += 1;
       setOrderHistory([]);
       setCurrentUser(user);
@@ -199,10 +262,10 @@ export const CartProvider = ({ children }) => {
       throw error;
     }
   };
-  const submitOrder = async ({ items, delivery }) => {
-    if (!items.length || !currentUser) return { success: false, message: 'Sign in and add items before placing an order.' };
+  const submitOrder = async ({ items, delivery, trackingCode, expectedTotal }) => {
+    if (!items.length) return { success: false, message: 'Add items before placing an order.' };
     try {
-      const result = await createOrder(items, delivery);
+      const result = await createOrder(items, delivery, trackingCode, expectedTotal);
       clearCart();
       refresh();
       return { success: true, orderId: result.orderNumber, total: result.total };
@@ -211,20 +274,62 @@ export const CartProvider = ({ children }) => {
       return { success: false, message: error.message };
     }
   };
-  const updateProduct = async (id, changes) => { await saveInventoryProduct(id, changes); refresh(); };
-  const deleteProductById = async (id) => { await archiveInventoryProduct(id); refresh(); };
-  const updateOrderStatus = async (id, status, note = '') => { await changeOrderStatus(id, status, note); refresh(); };
-  const updateCompanyInfo = async (info) => { await saveCompanyInfo(info); refresh(); };
+  const updateProduct = async (id, changes) => {
+    await saveInventoryProduct(id, changes);
+    refresh();
+  };
+  const deleteProductById = async (id) => {
+    await archiveInventoryProduct(id);
+    refresh();
+  };
+  const updateOrderStatus = async (id, status, note = '', dispatch) => {
+    await changeOrderStatus(id, status, note, dispatch);
+    refresh();
+  };
+  const updateCompanyInfo = async (info) => {
+    await saveCompanyInfo(info);
+    refresh();
+  };
   const totalItems = useMemo(() => cartItems.reduce((count, item) => count + item.qty, 0), [cartItems]);
-  const totalPrice = useMemo(() => cartItems.reduce((sum, item) => sum + item.qty * item.price, 0), [cartItems]);
+  const totalPrice = useMemo(
+    () => cartItems.reduce((sum, item) => sum + item.qty * item.price, 0),
+    [cartItems],
+  );
 
   return (
-    <CartContext.Provider value={{
-      cartItems, addToCart, removeFromCart, updateQty, clearCart, totalItems, totalPrice,
-      orderHistory, submitOrder, updateOrderStatus, products, updateProduct, deleteProductById,
-      currentUser, signup, login, logout, isAdmin, authReady, companyInfo, setCompanyInfo,
-      updateCompanyInfo, backendError, seedStatus,
-    }}>
+    <CartContext.Provider
+      value={{
+        cartItems,
+        addToCart,
+        removeFromCart,
+        updateQty,
+        clearCart,
+        totalItems,
+        totalPrice,
+        orderHistory,
+        submitOrder,
+        updateOrderStatus,
+        products,
+        updateProduct,
+        deleteProductById,
+        currentUser,
+        signup,
+        login,
+        logout,
+        isAdmin,
+        authReady,
+        companyInfo,
+        setCompanyInfo,
+        updateCompanyInfo,
+        backendError,
+        seedStatus,
+        paystackTest,
+        paystackLive,
+        mailReady,
+        refresh,
+        catalogReady,
+      }}
+    >
       {children}
     </CartContext.Provider>
   );

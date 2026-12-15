@@ -8,6 +8,9 @@ export const initializeIndexes = async (db) => {
     db.collection('sessions').createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
     db.collection('sessions').createIndex({ userId: 1 }),
     db.collection('authAttempts').createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
+    db.collection('products').createIndex({images:1}),
+    db.collection('orders').createIndex({paymentRef:1},{unique:true,sparse:true}),
+    db.collection('orders').createIndex({paymentStatus:1,status:1,expiresAt:1}),
     db.collection('orders').createIndex({ userId: 1, createdAt: -1 }),
     db.collection('orders').createIndex({ createdAt: -1 }),
   ]);

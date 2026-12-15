@@ -1,0 +1,39 @@
+name: Encrypted database snapshot
+on:
+  schedule:
+    - cron: '43 2 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  snapshot:
+    if: vars.ENABLE_STORE_BACKUP == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --ignore-scripts --omit=dev
+      - name: Encrypt snapshot for the offline recovery key
+        env:
+          BACKUP_URI: ${{ secrets.BACKUP_URI }}
+          BACKUP_DB: ${{ vars.BACKUP_DB }}
+          PUBLIC_KEY: ${{ secrets.BACKUP_PUBLIC_KEY }}
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          snapshot="$RUNNER_TEMP/store.ejson"
+          trap 'rm -f "$snapshot"' EXIT
+          printf '%s' "$PUBLIC_KEY" | gpg --batch --dearmor > "$RUNNER_TEMP/recovery.gpg"
+          node server/backup.js "$snapshot"
+          test -s "$snapshot"
+          gpg --batch --recipient-file "$RUNNER_TEMP/recovery.gpg" --output store.gpg --encrypt "$snapshot"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: encrypted-store-${{ github.run_id }}
+          path: store.gpg
+          retention-days: 14
+          if-no-files-found: error

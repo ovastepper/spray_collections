@@ -8,6 +8,7 @@ import AuthModal from './AuthModal';
 const primaryLinks = [
   { to: '/menu', label: 'Shop' },
   { to: '/about', label: 'Our story' },
+  { to: '/track', label: 'Track order' },
   { to: '/contact', label: 'Contact' },
 ];
 
@@ -52,7 +53,7 @@ const Navbar = ({ onOpenCart }) => {
         </nav>
         <div className="store-nav-actions">
           {currentUser ? (
-            <Link to="/dashboard" className="store-icon-button" aria-label="My account"><FiUser aria-hidden="true" /></Link>
+            <Link to="/dashboard" className="store-icon-button" onClick={closeMenus} aria-label="My account"><FiUser aria-hidden="true" /></Link>
           ) : (
             <button type="button" onClick={() => { closeMenus(); setAuthOpen(true); }} className="store-icon-button" aria-label="Sign in"><FiUser aria-hidden="true" /></button>
           )}

@@ -4,7 +4,7 @@ import { FiX } from 'react-icons/fi';
 import { useCart } from '../context/CartContext';
 
 const AccountDialog = ({ onClose, initialMode }) => {
-  const { currentUser, signup, login, logout } = useCart();
+  const { currentUser, signup, login, logout, mailReady } = useCart();
   const dialogRef = useRef(null);
   const firstFieldRef = useRef(null);
   const titleId = useId();
@@ -40,7 +40,11 @@ const AccountDialog = ({ onClose, initialMode }) => {
     event.preventDefault();
     if (isSubmitting) return;
     const fields = new FormData(event.currentTarget);
-    const credentials = { email: fields.get('email'), password: fields.get('password') };
+    const credentials = {
+      email: fields.get('email'),
+      password: fields.get('password'),
+      code: fields.get('code'),
+    };
     setError('');
     setIsSubmitting(true);
 
@@ -71,16 +75,21 @@ const AccountDialog = ({ onClose, initialMode }) => {
       ref={dialogRef}
       aria-labelledby={titleId}
       className="account-dialog surface-panel fixed inset-0 m-auto w-[calc(100%-2rem)] max-w-md overflow-y-auto"
-      onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}
-      onCancel={(event) => { event.preventDefault(); onClose(); }}
+      onClick={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
+      onCancel={(event) => {
+        event.preventDefault();
+        onClose();
+      }}
     >
       <div className="p-6 sm:p-8">
         <div className="mb-6 flex items-start justify-between gap-4">
           <div>
-            <h2 id={titleId}>
-              {currentUser ? 'Your account' : isSignup ? 'Create an account' : 'Sign in'}
-            </h2>
-            {!currentUser && isSignup && <p className="mt-2 text-sm text-slate-600">Add delivery details when you place an order.</p>}
+            <h2 id={titleId}>{currentUser ? 'Your account' : isSignup ? 'Create an account' : 'Sign in'}</h2>
+            {!currentUser && isSignup && (
+              <p className="mt-2 text-sm text-slate-600">Add delivery details when you place an order.</p>
+            )}
           </div>
           <button
             type="button"
@@ -95,8 +104,17 @@ const AccountDialog = ({ onClose, initialMode }) => {
         {currentUser ? (
           <div className="space-y-4">
             <p className="break-words text-sm text-slate-600">{currentUser.email}</p>
-            {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
-            <button type="button" onClick={handleLogout} disabled={isSubmitting} className="primary-button w-full">
+            {error && (
+              <p role="alert" className="text-sm text-red-700">
+                {error}
+              </p>
+            )}
+            <button
+              type="button"
+              onClick={handleLogout}
+              disabled={isSubmitting}
+              className="primary-button w-full"
+            >
               {isSubmitting ? 'Signing out…' : 'Sign out'}
             </button>
           </div>
@@ -106,7 +124,14 @@ const AccountDialog = ({ onClose, initialMode }) => {
               {isSignup && (
                 <label className="block text-sm font-medium text-slate-800">
                   Full name
-                  <input ref={firstFieldRef} name="fullName" autoComplete="name" required maxLength={150} className="field-control mt-2 text-base!" />
+                  <input
+                    ref={firstFieldRef}
+                    name="fullName"
+                    autoComplete="name"
+                    required
+                    maxLength={150}
+                    className="field-control mt-2 text-base!"
+                  />
                 </label>
               )}
               <label className="block text-sm font-medium text-slate-800">
@@ -124,7 +149,12 @@ const AccountDialog = ({ onClose, initialMode }) => {
                 />
               </label>
               <div>
-                <label htmlFor={passwordHintId + '-field'} className="block text-sm font-medium text-slate-800">Password</label>
+                <label
+                  htmlFor={passwordHintId + '-field'}
+                  className="block text-sm font-medium text-slate-800"
+                >
+                  Password
+                </label>
                 <div className="relative mt-2">
                   <input
                     id={passwordHintId + '-field'}
@@ -145,18 +175,51 @@ const AccountDialog = ({ onClose, initialMode }) => {
                     {showPassword ? 'Hide' : 'Show'}
                   </button>
                 </div>
-                {isSignup && <p id={passwordHintId} className="mt-2 text-xs text-slate-600">Use at least 8 characters.</p>}
+                {isSignup && (
+                  <p id={passwordHintId} className="mt-2 text-xs text-slate-600">
+                    Use at least 8 characters.
+                  </p>
+                )}
               </div>
-              {error && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{error}</p>}
+              {error && (
+                <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-700">
+                  {error}
+                </p>
+              )}
+              {!isSignup && (
+                <>
+                  <details>
+                    <summary className="cursor-pointer text-sm">Use authenticator code</summary>
+                    <input
+                      name="code"
+                      aria-label="Authenticator code"
+                      inputMode="numeric"
+                      autoComplete="one-time-code"
+                      className="field-control"
+                    />
+                  </details>
+                  {mailReady && (
+                    <a href="/account/forgot" className="store-text-link">
+                      Forgot password?
+                    </a>
+                  )}
+                </>
+              )}
               <button type="submit" disabled={isSubmitting} className="primary-button w-full">
                 {isSignup
-                  ? isSubmitting ? 'Creating account…' : 'Create account'
-                  : isSubmitting ? 'Signing in…' : 'Sign in'}
+                  ? isSubmitting
+                    ? 'Creating account…'
+                    : 'Create account'
+                  : isSubmitting
+                    ? 'Signing in…'
+                    : 'Sign in'}
               </button>
             </form>
 
             <div className="mt-4 flex flex-wrap items-center justify-center gap-x-1.5 border-t border-slate-200 pt-3 text-sm">
-              <p className="text-slate-600">{isSignup ? 'Already have an account?' : 'New to Cianelle Luxe?'}</p>
+              <p className="text-slate-600">
+                {isSignup ? 'Already have an account?' : 'New to Cianelle Luxe?'}
+              </p>
               <button
                 type="button"
                 onClick={switchMode}
@@ -170,12 +233,11 @@ const AccountDialog = ({ onClose, initialMode }) => {
         )}
       </div>
     </dialog>,
-    document.body
+    document.body,
   );
 };
 
-const AuthModal = ({ isOpen, onClose, initialMode = 'signin' }) => isOpen
-  ? <AccountDialog onClose={onClose} initialMode={initialMode} />
-  : null;
+const AuthModal = ({ isOpen, onClose, initialMode = 'signin' }) =>
+  isOpen ? <AccountDialog onClose={onClose} initialMode={initialMode} /> : null;
 
 export default AuthModal;

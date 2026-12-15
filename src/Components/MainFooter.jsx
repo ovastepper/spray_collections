@@ -14,6 +14,8 @@ const MainFooter = () => (
           <Link to="/menu">Shop all</Link>
           <Link to="/about">Our story</Link>
           <Link to="/contact">Contact</Link>
+          <Link to="/track">Track order</Link>
+          <Link to="/store-guide">Delivery and privacy</Link>
           <Link to="/dashboard">My account</Link>
         </nav>
         <div>

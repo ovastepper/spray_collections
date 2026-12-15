@@ -6,7 +6,7 @@ const lifetimeMs = 7 * 24 * 60 * 60 * 1000;
 const digest = (value) => createHash('sha256').update(value).digest('hex');
 
 export const publicUser = (user) => ({
-  id: user._id,
+  id: user._id, verified: !!user.verified, factorEnabled: !!user.factor,
   email: user.email,
   firstName: user.firstName,
   middleName: user.middleName || '',
@@ -53,7 +53,9 @@ export const requireUser = async (db, request) => {
   if (!hash) fail(401, 'Sign in before continuing.');
   const session = await db.collection('sessions').findOne({ _id: hash, expiresAt: { $gt: new Date() } });
   const user = session && await db.collection('users').findOne({ _id: session.userId });
+  if (user?.sessionsAfter && session.createdAt <= user.sessionsAfter) fail(401,'Please sign in again.');
   if (!user) fail(401, 'Your session has expired. Please sign in again.');
+  if (request.res) request.res.locals.actor=user.email;
   return user;
 };
 
@@ -76,3 +78,19 @@ export const limitAuthAttempts = async (db, request, email) => {
     if (attempt.count > limit) fail(429, 'Too many attempts. Please wait 15 minutes and try again.');
   }
 };
+
+export async function optionalUser(db, request) {
+  try {
+    return await requireUser(db, request);
+  } catch (error) {
+    if (error.status === 401) return null;
+    throw error;
+  }
+}
+
+export function guestPaymentId(request, response) {
+  const cookie = request.headers.cookie?.match(/(?:^|;\s*)payment_guest=([a-f0-9]{64})(?:;|$)/)?.[1];
+  const token = cookie || randomBytes(32).toString('hex');
+  if (!cookie) response.cookie('payment_guest', token, { ...cookieOptions(), maxAge: lifetimeMs });
+  return 'guest-' + digest(token);
+}

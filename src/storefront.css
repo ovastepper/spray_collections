@@ -252,7 +252,7 @@ a.contact-row:hover { background: var(--color-tint); }
   overflow: hidden;
 }
 .bag-inner { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; height: 100%; padding-inline: clamp(1rem, 5vw, 1.75rem); }
-.bag-toolbar, .bag-summary > div, .order-summary div { display: flex; align-items: center; justify-content: space-between; gap: var(--space-xs); }
+.bag-toolbar, .bag-summary > div, .order-summary dl div { display: flex; align-items: center; justify-content: space-between; gap: var(--space-xs); }
 .bag-toolbar { padding-block: var(--space-sm); border-bottom: 1px solid var(--color-rule); }
 .bag-toolbar p { margin-top: var(--space-3xs); }
 .bag-scroll { overflow-y: auto; padding-inline: .15rem; }
