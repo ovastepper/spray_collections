@@ -15,11 +15,20 @@ const Home = () => (
         <img src={storyImage} alt="A fragrance from the Cianelle Luxe collection" loading="lazy" />
         <div>
           <h2 className="store-section-title">Need help choosing a scent?</h2>
-          <p className="store-lede">Tell us what you already wear or what you’re shopping for. We’ll help you narrow down the collection.</p>
-          <Link to="/contact" className="store-text-link">Get fragrance advice <FiArrowRight aria-hidden="true" /></Link>
+          <p className="store-lede">
+            Answer four short questions about notes, occasion, intensity and budget.
+          </p>
+          <Link to="/contact" className="store-text-link">
+            Get fragrance advice <FiArrowRight aria-hidden="true" />
+          </Link>
         </div>
       </div>
     </section>
+    <div className="content-shell reassurance">
+      <Link to="/store-guide">Free pickup</Link>
+      <Link to="/store-guide">Pay on receipt</Link>
+      <Link to="/track">Track as a guest</Link>
+    </div>
   </main>
 );
 

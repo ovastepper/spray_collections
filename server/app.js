@@ -45,10 +45,18 @@ export const createApp = ({
   app.post('/api/paystack/webhook', express.raw({ type: 'application/json' }), async (request, response) => {
     gateway.authenticate(request.body, request.get('x-paystack-signature'));
     const event = JSON.parse(request.body.toString('utf8'));
-    if (liveEnabled() && ['refund.processed','refund.failed'].includes(event.event) && Number.isSafeInteger(event.data?.id)) {
-      const {db}=await database();
-      await db.collection('orders').updateOne({refundId:event.data.id,paymentStatus:'Refund pending'},
-        {$set:{paymentStatus:event.event==='refund.processed'?'Refunded':'Refund failed'}});
+    if (
+      liveEnabled() &&
+      ['refund.processed', 'refund.failed'].includes(event.event) &&
+      Number.isSafeInteger(event.data?.id)
+    ) {
+      const { db } = await database();
+      await db
+        .collection('orders')
+        .updateOne(
+          { refundId: event.data.id, paymentStatus: 'Refund pending' },
+          { $set: { paymentStatus: event.event === 'refund.processed' ? 'Refunded' : 'Refund failed' } },
+        );
     }
     if (event.event === 'charge.success' && event.data?.reference?.startsWith('CL-')) {
       const { db } = await database();
@@ -76,26 +84,25 @@ export const createApp = ({
   app.use('/api', throttle(database));
   app.use('/api/admin', (req, res, next) => {
     if (req.method === 'POST') {
-      const sendJson=res.json.bind(res);
-      res.json=async data=>{
-        if (!res.locals.actor || res.statusCode >= 400 || req.originalUrl.endsWith('/seed')) return sendJson(data);
+      const sendJson = res.json.bind(res);
+      res.json = async (data) => {
+        if (!res.locals.actor || res.statusCode >= 400 || req.originalUrl.endsWith('/seed'))
+          return sendJson(data);
         try {
           const { db } = await database();
-          await db
-            .collection('audit')
-            .insertOne({
-              actor: res.locals.actor,
-              at: new Date(),
-              action: req.originalUrl.split('?')[0],
-              target: String(
-                req.body?.productId ||
-                  req.body?.orderId ||
-                  req.body?.id ||
-                  req.body?.changes?.name ||
-                  req.body?.email ||
-                  '',
-              ).slice(0, 200),
-            });
+          await db.collection('audit').insertOne({
+            actor: res.locals.actor,
+            at: new Date(),
+            action: req.originalUrl.split('?')[0],
+            target: String(
+              req.body?.productId ||
+                req.body?.orderId ||
+                req.body?.id ||
+                req.body?.changes?.name ||
+                req.body?.email ||
+                '',
+            ).slice(0, 200),
+          });
         } catch {
           console.error('Audit write failed');
         }
@@ -225,7 +232,15 @@ export const createApp = ({
     const filter = { archived: { $ne: true } };
     if (!member) filter.memberPreview = { $ne: true };
     const products = await db.collection('products').find(filter).sort({ sortIndex: 1, _id: 1 }).toArray();
-    response.json({ success: true, products: products.map(documentJson) });
+    const ratings = await db
+      .collection('reviews')
+      .aggregate([{ $group: { _id: '$productId', rating: { $avg: '$rating' }, reviewCount: { $sum: 1 } } }])
+      .toArray();
+    const byProduct = new Map(ratings.map(({ _id, ...data }) => [_id, data]));
+    response.json({
+      success: true,
+      products: products.map((p) => ({ ...documentJson(p), ...byProduct.get(p._id) })),
+    });
   });
 
   app.get('/api/settings/company', async (_request, response) => {

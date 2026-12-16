@@ -37,6 +37,10 @@ function TrackingDetails({ code }) {
   }
 
   const pickup = order?.method === 'pickup';
+  const stages =
+    order?.status === 'Cancelled'
+      ? order.history.map((h) => h.status)
+      : ['Pending', 'Confirmed', 'Processing', 'Ready', ...(pickup ? [] : ['Out for delivery']), 'Delivered'];
   return (
     <>
       <section className="order-layer">
@@ -67,15 +71,39 @@ function TrackingDetails({ code }) {
               Expected arrival · {order.eta}
             </p>
           )}
-          <ol className="mt-5 space-y-3">
-            {order.history.map((step) => (
-              <li key={step.status} className="flex flex-wrap justify-between gap-2">
-                <strong>{pickup && step.status === 'Delivered' ? 'Collected' : step.status}</strong>
-                <time className="store-muted" dateTime={step.at}>
-                  {new Date(step.at).toLocaleString('en-GB')}
-                </time>
-              </li>
-            ))}
+          <ol className="progress-list">
+            {stages.map((status) => {
+              const entry = order.history.find((h) => h.status === status);
+              return (
+                <li
+                  key={status}
+                  data-done={!!entry}
+                  aria-current={order.status === status ? 'step' : undefined}
+                >
+                  <strong>
+                    {status === 'Pending'
+                      ? 'Order received'
+                      : pickup && status === 'Delivered'
+                        ? 'Collected'
+                        : status === 'Ready'
+                          ? pickup
+                            ? 'Ready for pickup'
+                            : 'Ready for dispatch'
+                          : status}
+                  </strong>
+                  {entry && (
+                    <time dateTime={entry.at}>
+                      {new Date(entry.at).toLocaleString('en-GB', {
+                        day: 'numeric',
+                        month: 'short',
+                        hour: '2-digit',
+                        minute: '2-digit',
+                      })}
+                    </time>
+                  )}
+                </li>
+              );
+            })}
           </ol>
         </section>
       )}
@@ -91,12 +119,17 @@ export default function TrackOrder() {
     <main className="content-shell storefront-page">
       <div className="max-w-xl mx-auto">
         <h1 className="store-section-title mb-6">{state?.placed ? 'Order received' : 'Track your order'}</h1>
+        {!code && (
+          <p className="store-lede mb-5">
+            Paste the private code or link from your order confirmation. No sign-in needed.
+          </p>
+        )}
         {code && <TrackingDetails code={code} key={code} />}
         <form
           className="order-delivery-form"
           onSubmit={(event) => {
             event.preventDefault();
-            const entry = new FormData(event.currentTarget).get('code').trim();
+            const entry = new FormData(event.currentTarget).get('code').trim().split('#').pop();
             navigate('/track#' + entry.toLowerCase());
           }}
         >
@@ -106,13 +139,23 @@ export default function TrackOrder() {
               className="field-control"
               name="code"
               autoComplete="off"
-              pattern="[a-fA-F0-9]{32}"
+              pattern="(.*#)?[a-fA-F0-9]{32}"
               title="Enter the 32-character code from checkout."
               required
             />
           </label>
           <button className="primary-button">Check status</button>
         </form>
+        <details className="mt-5">
+          <summary>Lost your tracking code?</summary>
+          <p className="store-muted">
+            Check your browser history for the confirmation page, or contact the store with your order number.
+            Keep your password private.
+          </p>
+          <Link to="/contact" className="store-text-link">
+            Contact the store
+          </Link>
+        </details>
         <Link className="store-text-link mt-4" to="/dashboard">
           Member order history
         </Link>

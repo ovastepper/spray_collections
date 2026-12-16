@@ -198,7 +198,20 @@ export const CartProvider = ({ children }) => {
     seed();
   }, [isAdmin, seedStatus]);
 
+  const [favourites, setFavourites] = useState(() => JSON.parse(localStorage.getItem('favourites') || '[]'));
+  const [added, setAdded] = useState(null);
+  useEffect(() => {
+    if (!added) return;
+    const timer = setTimeout(() => setAdded(null), 3800);
+    return () => clearTimeout(timer);
+  }, [added]);
+  function toggleFavourite(id) {
+    const next = favourites.includes(id) ? favourites.filter((v) => v !== id) : [id, ...favourites];
+    setFavourites(next);
+    localStorage.setItem('favourites', JSON.stringify(next));
+  }
   const addToCart = (product) => {
+    setAdded({ ...product });
     setCartItems((items) => {
       const existing = items.find((item) => item.id === product.id);
       const stockLimit = product.trackInventory === false ? 20 : Math.min(20, Number(product.stock ?? 0));
@@ -301,6 +314,10 @@ export const CartProvider = ({ children }) => {
       value={{
         cartItems,
         addToCart,
+        added,
+        setAdded,
+        favourites,
+        toggleFavourite,
         removeFromCart,
         updateQty,
         clearCart,
